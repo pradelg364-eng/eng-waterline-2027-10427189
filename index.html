@@ -44,6 +44,9 @@ tr.cutline td{border-top:3px solid var(--or)}
 .pc{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold;color:#fff}.p1{background:#006100}.p2{background:#669900}.p3{background:#FF9900}.p4{background:#E64B00}.p5{background:#C00000}
 .grp{margin-top:18px;border-top:2px solid var(--navy);padding-top:6px}.grp h3{margin:4px 0}
 table.mx td,table.mx th{text-align:center;padding:6px 10px}table.mx td{color:#fff;font-weight:bold;min-width:90px}
+.card{background:#fff;border:1px solid var(--line);border-radius:6px;padding:10px 12px}.card h3{margin:0 0 6px;font-size:14px;color:var(--navy)}
+.btn.unit{background:#fff;color:var(--navy);border:1px solid var(--navy);padding:4px 12px}.btn.unit.on{background:var(--navy);color:#fff}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--muted);margin-top:4px}.lg i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px;border-radius:2px}
 .t-above{background:var(--blue)}.t-below{background:var(--or)}.t-prot{background:var(--green)}.t-excl{background:var(--grey)}
 .scroll{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
 .note{color:var(--muted);font-size:12px;margin:6px 0 0}
@@ -112,7 +115,22 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
-  <h2>3. Where the line falls</h2>
+  <h2>3. Macro view: order fulfilment, PDAL, PD, TD</h2>
+  <div class="row" style="gap:6px;margin-bottom:8px"><span class="note" style="margin:0 6px 0 0">Show in</span>
+    <button class="btn unit on" data-u="fte">FTE</button><button class="btn unit" data-u="h">Hours (k)</button><button class="btn unit" data-u="eur">EUR M</button></div>
+  <div class="grid g2">
+    <div class="card"><h3>From capacity to room: the waterfall</h3><div id="mWater"></div></div>
+    <div class="card"><h3>2027 plan activity mix</h3><div id="mDonut"></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Plan vs requested vs funded, by line</h3><div id="mLines"></div></div>
+    <div class="card"><h3>By function: plan mix and 2027 demand against the team waterline</h3><div id="mFn"></div></div>
+  </div>
+  <p class="note" id="mNote"></p>
+</section>
+
+<section>
+  <h2>4. Where the line falls</h2>
   <div class="grid g4" id="kpis"></div>
   <h3>Capacity against demand (FTE)</h3>
   <div id="bars"></div>
@@ -125,14 +143,14 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
-  <h2>4. Ranked requests</h2>
+  <h2>5. Ranked requests</h2>
   <div class="scroll"><table id="tReq"></table></div>
   <p class="note" id="reqNote"></p>
 </section>
 
 
 <section>
-  <h2>5. Prioritisation lists</h2>
+  <h2>6. Prioritisation lists</h2>
   <div class="grid g4">
     <div><label class="f">Group by</label>
       <select id="sGroup"><option value="seg">Business segment (R&amp;D scope)</option><option value="fn">Engineering function</option><option value="cc">Cost centre (team)</option></select></div>
@@ -146,7 +164,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
-  <h2>6. Capacity by function</h2>
+  <h2>7. Capacity by function</h2>
   <div class="scroll" style="max-height:none"><table id="tCap"></table></div>
   <p class="note">Plan activity split from the cost-centre mix (New Equipment, PDAL, PD, TD, Service, Others). Lines without a split are shown as "no split".</p>
 </section>
@@ -396,7 +414,7 @@ function kpi(v, l, cls = "") { return `<div class="kpi ${cls}"><div class="v">${
 function render() {
   if (!CAP.length) {
     $("kpis").innerHTML = kpi("-", "Load the cost-centre plan to start", "grey");
-    $("bars").innerHTML = ""; $("tReq").innerHTML = ""; $("tCap").innerHTML = ""; return;
+    $("bars").innerHTML = ""; $("tReq").innerHTML = ""; $("tCap").innerHTML = ""; renderMacro(null); return;
   }
   const R = compute();
   const free = R.room - R.above;
@@ -445,6 +463,7 @@ function render() {
   $("reqNote").innerHTML = REQ.length ? `${REQ.length} requests loaded${R.fn !== "ALL" ? `, ${R.reqs.length} in this perimeter (function from discipline and resource type)` : ""}. ${missing ? `<span class="warn">${missing} with missing bucket, FTE or site.</span>` : ""} M = mandatory. Cost per FTE at the average cost of the request's function (perimeter average, EUR ${fmt(R.eurPerFte / 1000, 1)}k, when the function is unassigned).` : "No request form loaded yet: the ranked part stays empty and the room left shows what is available for lines 2 to 4.";
 
   renderGroups(R);
+  renderMacro(R);
   // capacity table
   const groups = {};
   R.cap.forEach(r => {
@@ -514,6 +533,134 @@ function renderGroups(R) {
   }
   $("groups").innerHTML = html;
 }
+
+/* ---------------- macro view ---------------- */
+let UNIT = "fte";
+const ACT = [["ne", "Order fulfilment", "#003382"], ["pdal", "PDAL incl. range completion", "#669900"], ["pd", "PD", "#3399FF"], ["td", "TD", "#7030A0"],
+             ["sv", "Service", "#00A0B0"], ["ot", "Others", "#A6A6A6"], ["ns", "No split", "#D9D9D9"]];
+const T0 = () => ({fte: 0, h: 0, eur: 0});
+const tAdd = (a, b, k = 1) => ({fte: a.fte + k * b.fte, h: a.h + k * b.h, eur: a.eur + k * b.eur});
+const tRow = (r, s) => ({fte: r.fte * s, h: r.fte * r.hpf * s, eur: r.fte * r.hpf * r.rate * s});
+const tReq = q => ({fte: q.fte, h: q.hours || 0, eur: q.eur || 0});
+const tSum = (arr, f) => arr.reduce((a, x) => tAdd(a, f(x)), T0());
+const uv = t => UNIT === "fte" ? t.fte : UNIT === "h" ? t.h / 1000 : t.eur / 1e6;
+const uLab = () => UNIT === "fte" ? "FTE" : UNIT === "h" ? "k hours" : "EUR M";
+const uf = v => fmt(Math.abs(v) < 0.005 ? 0 : v, UNIT === "eur" ? 2 : 1);
+const share = (r, k) => k === "ns" ? Math.max(0, 1 - (r.ne + r.pdal + r.pd + r.td + r.sv + r.ot)) : r[k];
+
+function macroData(R) {
+  const vol = num($("sVol").value) / 100, chg = num($("sPdalChg").value) / 100;
+  const cap = tSum(R.cap, r => tRow(r, 1));
+  const res = {fte: cap.fte * R.reserve, h: cap.h * R.reserve, eur: cap.eur * R.reserve};
+  const of = tSum(R.cap, r => tRow(r, r.ne * (1 + vol))), sv = tSum(R.cap, r => tRow(r, r.sv * (1 + vol)));
+  const planPdal = tSum(R.cap, r => tRow(r, r.pdal * (1 + chg)));
+  const b1 = tSum(R.b1.filter(q => q.bucket === 1), tReq);
+  const pdal = R.usePlanPdal ? (planPdal.fte >= b1.fte ? planPdal : b1) : b1;
+  const mand = tSum(R.b1.filter(q => q.bucket !== 1), tReq);
+  const room = tAdd(tAdd(tAdd(tAdd(tAdd(cap, res, -1), of, -1), sv, -1), pdal, -1), mand, -1);
+  const above = tSum(R.ranked.filter(q => q.status === "above"), tReq), below = tSum(R.ranked.filter(q => q.status === "below"), tReq);
+  return {vol, chg, cap, res, of, sv, planPdal, b1, pdal, mand, room, above, below};
+}
+
+function svgWaterfall(D) {
+  const steps = [["Capacity", D.cap, "total", "#9DC3E6"], ["Reserve", D.res, "down", "#BFBFBF"], ["Order fulfilment", D.of, "down", "#003382"],
+    ["Service", D.sv, "down", "#00A0B0"], ["PDAL + RC", D.pdal, "down", "#669900"], ["Mandatory", D.mand, "down", "#FF9900"],
+    ["Room", D.room, "total", "#1F5FA8"], ["Funded", D.above, "down", "#3399FF"], ["Below line", D.below, "down", "#E64B00"]];
+  let lvl = 0; const bars = [];
+  steps.forEach(([n, t, k, c]) => { const v = uv(t);
+    if (k === "total") { bars.push({n, c, y0: 0, y1: v, v}); lvl = v; } else { bars.push({n, c, y0: lvl - v, y1: lvl, v: -v}); lvl -= v; } });
+  const mx = Math.max(...bars.map(b => Math.max(b.y0, b.y1)), 1), mn = Math.min(0, ...bars.map(b => Math.min(b.y0, b.y1)));
+  const W = 560, H = 260, top = 18, bot = 46, L = 8, bw = (W - L) / bars.length;
+  const y = v => top + (mx - v) / (mx - mn) * (H - top - bot);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
+  s += `<line x1="${L}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#808080"/>`;
+  bars.forEach((b, i) => { const x = L + i * bw + 5, w = bw - 10, ya = y(Math.max(b.y0, b.y1)), yb = y(Math.min(b.y0, b.y1));
+    s += `<rect x="${x}" y="${ya}" width="${w}" height="${Math.max(1, yb - ya)}" fill="${b.c}" rx="2"><title>${b.n}: ${uf(b.v)} ${uLab()}</title></rect>`;
+    s += `<text x="${x + w / 2}" y="${ya - 4}" text-anchor="middle" font-weight="bold" fill="#262626">${uf(b.v)}</text>`;
+    if (i < bars.length - 1 && bars[i + 1]) { const nx = bars[i + 1]; const lv = b.n === "Capacity" || b.n === "Room" ? b.y1 : b.y0;
+      s += `<line x1="${x + w}" x2="${x + bw}" y1="${y(lv)}" y2="${y(lv)}" stroke="#808080" stroke-dasharray="2 2"/>`; }
+    s += `<text x="${x + w / 2}" y="${H - bot + 14}" text-anchor="middle" fill="#5A5A5A">${b.n.split(" ")[0]}</text>`;
+    if (b.n.split(" ")[1]) s += `<text x="${x + w / 2}" y="${H - bot + 26}" text-anchor="middle" fill="#5A5A5A">${b.n.split(" ").slice(1).join(" ")}</text>`; });
+  const free = uv(D.room) - uv(D.above);
+  s += `<text x="${W - 4}" y="${H - 6}" text-anchor="end" fill="${free < 0 ? "#E64B00" : "#669900"}" font-weight="bold">${free >= 0 ? "Unallocated" : "Over-committed"}: ${uf(Math.abs(free))} ${uLab()}</text></svg>`;
+  return s;
+}
+
+function svgDonut(R) {
+  const parts = ACT.map(([k, n, c]) => ({n, c, v: uv(tSum(R.cap, r => tRow(r, share(r, k))))})).filter(p => p.v > 0.0001);
+  const tot = parts.reduce((a, p) => a + p.v, 0) || 1;
+  const cx = 110, cy = 110, ro = 95, ri = 58; let a0 = -Math.PI / 2, s = `<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap"><svg viewBox="0 0 220 220" width="220" font-family="Arial">`;
+  parts.forEach(p => { const a1 = a0 + 2 * Math.PI * p.v / tot, lg = a1 - a0 > Math.PI ? 1 : 0;
+    const P = (r, a) => `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
+    s += `<path d="M${P(ro, a0)} A${ro},${ro} 0 ${lg} 1 ${P(ro, a1)} L${P(ri, a1)} A${ri},${ri} 0 ${lg} 0 ${P(ri, a0)} Z" fill="${p.c}" stroke="#fff" stroke-width="1.5"><title>${p.n}: ${uf(p.v)} ${uLab()}</title></path>`;
+    const am = (a0 + a1) / 2; if (p.v / tot > 0.05) s += `<text x="${cx + (ro + ri) / 2 * Math.cos(am)}" y="${cy + (ro + ri) / 2 * Math.sin(am) + 4}" text-anchor="middle" font-size="11" font-weight="bold" fill="${p.c === "#D9D9D9" || p.c === "#A6A6A6" ? "#262626" : "#fff"}">${Math.round(100 * p.v / tot)}%</text>`;
+    a0 = a1; });
+  s += `<text x="${cx}" y="${cy - 2}" text-anchor="middle" font-size="20" font-weight="bold" fill="#003382">${uf(tot)}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" font-size="11" fill="#5A5A5A">${uLab()} planned</text></svg>`;
+  s += `<table style="font-size:12px;width:auto">` + parts.map(p => `<tr><td><i style="display:inline-block;width:10px;height:10px;background:${p.c};border-radius:2px;margin-right:6px"></i>${p.n}</td><td class="n"><b>${uf(p.v)}</b></td><td class="n">${fmt(100 * p.v / tot, 1)}%</td></tr>`).join("") + `</table></div>`;
+  return s;
+}
+
+function svgLines(R, D) {
+  const reqB = b => R.reqs.filter(q => q.status !== "excl" && q.bucket === b);
+  const fund = b => reqB(b).filter(q => q.status === "above" || q.status === "prot");
+  const ppdtd = tSum(R.cap, r => tRow(r, (r.pd + r.td)));
+  const L0 = tAdd(D.of, D.sv);
+  const rows = [["0 Order fulfilment", L0, null, L0], ["1 Sustaining PDAL", D.planPdal, tSum(reqB(1), tReq), D.pdal],
+    ["2 Cost down DTC", null, tSum(reqB(2), tReq), tSum(fund(2), tReq)], ["3 PD + TD", ppdtd, tSum(reqB(3), tReq), tSum(fund(3), tReq)],
+    ["4 Range completion", null, tSum(reqB(4), tReq), tSum(fund(4), tReq)]];
+  const ser = [["Plan 2027", "#9DC3E6"], ["Requested", "#FF9900"], ["Funded", "#669900"]];
+  const mx = Math.max(1, ...rows.flatMap(r => r.slice(1).filter(Boolean).map(uv)));
+  const W = 560, lw = 128, bh = 11, gh = 3 * bh + 16, H = rows.length * gh + 8, sc = v => v / mx * (W - lw - 60);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
+  rows.forEach((r, i) => { const y0 = 4 + i * gh;
+    s += `<text x="0" y="${y0 + 1.5 * bh + 4}" font-size="11" font-weight="bold" fill="#262626">${r[0]}</text>`;
+    ser.forEach(([n, c], j) => { const t = r[1 + j], yy = y0 + j * bh;
+      if (!t) { s += `<text x="${lw}" y="${yy + bh - 2}" fill="#808080" font-style="italic">${j === 0 ? (i === 4 ? "inside PDAL" : "no plan split") : "not requested, from plan"}</text>`; return; }
+      const v = uv(t); s += `<rect x="${lw}" y="${yy}" width="${Math.max(1, sc(v))}" height="${bh - 2}" fill="${c}" rx="1"><title>${n}: ${uf(v)} ${uLab()}</title></rect><text x="${lw + sc(v) + 4}" y="${yy + bh - 3}" fill="#262626">${uf(v)}</text>`; }); });
+  s += `</svg><div class="lg">${ser.map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>`;
+  return s;
+}
+
+function svgFunctions(R) {
+  const vol = num($("sVol").value) / 100, chg = num($("sPdalChg").value) / 100;
+  const fns = [...new Set(R.cap.map(r => r.fn))];
+  const data = fns.map(fn => {
+    const rows = R.cap.filter(r => r.fn === fn), qs = R.reqs.filter(q => q.fnA === fn);
+    const plan = ACT.map(([k, n, c]) => ({n, c, v: uv(tSum(rows, r => tRow(r, share(r, k))))}));
+    const b1 = tSum(qs.filter(q => q.status === "prot" && q.bucket === 1), tReq), pp = tSum(rows, r => tRow(r, r.pdal * (1 + chg)));
+    const prot = tAdd(R.usePlanPdal ? (pp.fte >= b1.fte ? pp : b1) : b1, tSum(qs.filter(q => q.status === "prot" && q.bucket !== 1), tReq));
+    const dem = [{n: "Order fulfilment + service", c: "#003382", v: uv(tSum(rows, r => tRow(r, (r.ne + r.sv) * (1 + vol))))}, {n: "PDAL + mandatory", c: "#669900", v: uv(prot)},
+      {n: "Ranked, funded", c: "#FFC000", v: uv(tSum(qs.filter(q => q.status === "above"), tReq))}, {n: "Ranked, below the line", c: "#E64B00", v: uv(tSum(qs.filter(q => q.status === "below"), tReq))}];
+    const capT = tSum(rows, r => tRow(r, 1));
+    return {fn, plan, dem, wl: uv(capT) * (1 - R.reserve)};
+  });
+  const mx = Math.max(1, ...data.map(d => Math.max(d.plan.reduce((a, p) => a + p.v, 0), d.dem.reduce((a, p) => a + p.v, 0))));
+  const W = 560, lw = 128, bh = 16, gh = 2 * bh + 22, H = data.length * gh + 10, sc = v => v / mx * (W - lw - 50);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
+  data.forEach((d, i) => { const y0 = 6 + i * gh;
+    s += `<text x="0" y="${y0 + bh + 4}" font-size="12" font-weight="bold" fill="#003382">${esc(FN_SHORT[d.fn] || d.fn)}</text><text x="0" y="${y0 + bh + 16}" font-size="9" fill="#E64B00">waterline ${uf(d.wl)}</text>`;
+    [[d.plan, "Plan"], [d.dem, "Demand"]].forEach(([parts, lab], j) => { let x = lw; const yy = y0 + j * (bh + 2);
+      s += `<text x="${lw - 4}" y="${yy + bh - 4}" text-anchor="end" fill="#808080" font-size="9">${lab}</text>`;
+      parts.forEach(p => { if (p.v <= 0) return; const w = sc(p.v);
+        s += `<rect x="${x}" y="${yy}" width="${w}" height="${bh}" fill="${p.c}"><title>${p.n}: ${uf(p.v)} ${uLab()}</title></rect>`;
+        if (w > 30) s += `<text x="${x + w / 2}" y="${yy + bh - 4}" text-anchor="middle" fill="${p.c === "#D9D9D9" || p.c === "#A6A6A6" ? "#262626" : "#fff"}" font-weight="bold">${uf(p.v)}</text>`; x += w; });
+      if (j === 1) s += `<text x="${x + 4}" y="${yy + bh - 4}" fill="#262626" font-weight="bold">${uf(parts.reduce((a, p) => a + p.v, 0))}</text>`; });
+    const xw = lw + sc(d.wl); s += `<line x1="${xw}" x2="${xw}" y1="${y0 - 3}" y2="${y0 + 2 * bh + 5}" stroke="#E64B00" stroke-width="2" stroke-dasharray="4 2"><title>Team waterline: ${uf(d.wl)} ${uLab()} after reserve</title></line>`; });
+  s += `</svg><div class="lg"><b>Plan:</b>${ACT.map(([k, n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("")}</div>
+    <div class="lg"><b>Demand:</b><span><i style="background:#003382"></i>Order fulfilment + service</span><span><i style="background:#669900"></i>PDAL + mandatory</span><span><i style="background:#FFC000"></i>Ranked, funded</span><span><i style="background:#E64B00"></i>Ranked, below the line</span><span style="color:#E64B00;font-weight:bold">- - team waterline (capacity after reserve)</span></div>`;
+  return s;
+}
+
+function renderMacro(R) {
+  if (!R) { ["mWater", "mDonut", "mLines", "mFn"].forEach(id => $(id).innerHTML = ""); $("mNote").textContent = ""; return; }
+  const D = macroData(R);
+  $("mWater").innerHTML = svgWaterfall(D);
+  $("mDonut").innerHTML = svgDonut(R);
+  $("mLines").innerHTML = svgLines(R, D);
+  $("mFn").innerHTML = svgFunctions(R);
+  $("mNote").innerHTML = `Plan figures come from the cost-centre mix; order fulfilment and service scaled by the order volume assumption (${fmt(D.vol * 100, 1)}%), PDAL by the PDAL change (${fmt(D.chg * 100, 0)}%). Range completion has no own share in the cost-centre plan: it sits inside PDAL. Hours and EUR for requests use the hours per FTE and the average cost of the request's function. Hover any bar for the value.`;
+}
+document.querySelectorAll(".btn.unit").forEach(b => b.onclick = () => { UNIT = b.dataset.u; document.querySelectorAll(".btn.unit").forEach(x => x.classList.toggle("on", x === b)); render(); });
 
 /* ---------------- events ---------------- */
 async function readFile(f) { return await readXlsx(await f.arrayBuffer()); }
