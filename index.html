@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engineering 2027 Waterline</title>
+<style>
+:root{--or:#E64B00;--navy:#003382;--blue:#3399FF;--blue2:#1F5FA8;--lb:#9DC3E6;--green:#669900;--amber:#FF9900;--grey:#808080;--panel:#F2F2F2;--text:#262626;--muted:#5A5A5A;--line:#D9D9D9;--bg:#FAFAFA}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--text);background:var(--bg);font-size:14px}
+header{background:#fff;border-bottom:3px solid var(--or);padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+header h1{margin:0;color:var(--or);font-size:22px}
+header .sub{color:var(--muted);font-size:13px;margin-top:3px}
+main{padding:18px 24px;max-width:1500px;margin:0 auto}
+section{background:#fff;border:1px solid var(--line);border-radius:6px;padding:16px 18px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:16px;color:var(--navy)}
+h3{margin:14px 0 6px;font-size:14px;color:var(--navy)}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.drop{border:2px dashed var(--lb);border-radius:6px;padding:14px;text-align:center;color:var(--muted);background:#F7FBFF}
+.drop.over{background:#E6F2FF;border-color:var(--blue)}
+.btn{background:var(--navy);color:#fff;border:0;border-radius:4px;padding:7px 12px;font-size:13px;cursor:pointer}
+.btn.or{background:var(--or)}.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--navy)}
+.btn:disabled{opacity:.4;cursor:default}
+.kpi{background:var(--panel);border-left:5px solid var(--blue);padding:10px 12px;border-radius:4px}
+.kpi .v{font-size:24px;font-weight:bold}.kpi .l{color:var(--muted);font-size:12px;margin-top:2px}
+.kpi.or{border-color:var(--or)}.kpi.or .v{color:var(--or)}
+.kpi.navy{border-color:var(--navy)}.kpi.navy .v{color:var(--navy)}
+.kpi.green{border-color:var(--green)}.kpi.green .v{color:var(--green)}
+.kpi.grey{border-color:var(--grey)}
+label.f{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+input[type=number],select{width:100%;padding:5px 6px;border:1px solid var(--line);border-radius:4px;font-size:13px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th{background:var(--navy);color:#fff;text-align:left;padding:6px;position:sticky;top:0;font-weight:bold}
+td{border-bottom:1px solid #EEE;padding:5px 6px;vertical-align:top}
+td.n,th.n{text-align:right}
+tr.below td{background:#FFF1EA}
+tr.prot td{background:#EEF6E6}
+tr.cutline td{border-top:3px solid var(--or)}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:bold;color:#fff}
+.sz{display:inline-block;min-width:22px;text-align:center;padding:0 4px;border-radius:3px;font-size:11px;font-weight:bold;background:#E7EEF8;color:#003382;margin-right:2px}
+.pc{display:inline-block;padding:1px 6px;border-radius:3px;font-size:11px;font-weight:bold;color:#fff}.p1{background:#006100}.p2{background:#669900}.p3{background:#FF9900}.p4{background:#E64B00}.p5{background:#C00000}
+.grp{margin-top:18px;border-top:2px solid var(--navy);padding-top:6px}.grp h3{margin:4px 0}
+table.mx td,table.mx th{text-align:center;padding:6px 10px}table.mx td{color:#fff;font-weight:bold;min-width:90px}
+.t-above{background:var(--blue)}.t-below{background:var(--or)}.t-prot{background:var(--green)}.t-excl{background:var(--grey)}
+.scroll{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:4px}
+.note{color:var(--muted);font-size:12px;margin:6px 0 0}
+.files{font-size:12px;color:var(--muted);margin-top:8px}
+.files span{display:inline-block;background:var(--panel);border-radius:3px;padding:2px 6px;margin:2px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:4px;vertical-align:-2px}
+.warn{color:var(--or);font-weight:bold}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Engineering 2027 waterline</h1>
+    <div class="sub">Capacity, order work and request demand in one view. Load the cost-centre plan and the request forms, then read where the line falls.</div>
+  </div>
+  <div class="row">
+    <button class="btn ghost" id="bExportCsv">Export result (CSV)</button>
+    <button class="btn ghost" id="bSave">Save scenario</button>
+    <label class="btn ghost" style="display:inline-block">Open scenario<input type="file" id="fScenario" accept=".json" hidden></label>
+  </div>
+</header>
+<main>
+
+<section>
+  <h2>1. Load the data</h2>
+  <div class="grid g2">
+    <div>
+      <h3>Capacity: Plan Cost Center 2027</h3>
+      <div class="drop" id="dropCap">Drop "Plan Cost Center - Budget 27.xlsx" here, or <label style="color:var(--navy);cursor:pointer;text-decoration:underline">browse<input type="file" id="fCap" accept=".xlsx,.xls" hidden></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn" id="bBaseline">Use built-in 2027 plan (version of 10 Nov)</button></div>
+      <div class="row" style="margin-top:8px;font-size:12px">Templates: <a href="SIDEL_Engineering_Capacity_Template_2027_empty.xlsx" download>capacity plan (empty)</a> | <a href="SIDEL_Engineering_Request_Form_2027_v2.xlsx" download>request form v2</a></div>
+      <div class="files" id="capInfo">No capacity loaded.</div>
+    </div>
+    <div>
+      <h3>Demand: request forms</h3>
+      <div class="drop" id="dropReq">Drop one or more filled request forms here (one per function), or <label style="color:var(--navy);cursor:pointer;text-decoration:underline">browse<input type="file" id="fReq" accept=".xlsx,.xls" multiple hidden></label></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost" id="bClearReq">Clear requests</button></div>
+      <div class="files" id="reqInfo">No request form loaded.</div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>2. Assumptions</h2>
+  <div class="grid g4">
+    <div><label class="f">Perimeter (engineering function)</label>
+      <select id="sFn"><option value="ALL">All engineering</option></select></div>
+    <div><label class="f">Field and non-project reserve, % of capacity</label><input type="number" id="sReserve" value="5" step="1" min="0" max="50"></div>
+    <div><label class="f">Order volume 2027 vs plan, % (line 0)</label><input type="number" id="sVol" value="0" step="0.1"></div>
+    <div><label class="f">Hours per FTE for requests: EU / IEH</label>
+      <div class="row"><input type="number" id="sHEU" value="1500" style="width:48%"><input type="number" id="sHIEH" value="1650" style="width:48%"></div></div>
+    <div><label class="f">Sustaining (line 1) sized from</label>
+      <select id="sPdalSrc"><option value="plan">Plan PDAL, or bucket 1 requests if higher</option><option value="req">Bucket 1 requests only</option></select></div>
+    <div><label class="f">Plan PDAL change for 2027, %</label><input type="number" id="sPdalChg" value="15" step="1"></div>
+    <div><label class="f">Benefit bands, k EUR/yr: S | M | L | XL from</label>
+      <div class="row"><input type="number" id="bM" value="100" style="width:31%"><input type="number" id="bL" value="500" style="width:31%"><input type="number" id="bXL" value="2000" style="width:31%"></div></div>
+    <div><label class="f">Remaining effort bands, hours: M | L | XL from</label>
+      <div class="row"><input type="number" id="eM" value="500" style="width:31%"><input type="number" id="eL" value="2000" style="width:31%"><input type="number" id="eXL" value="6000" style="width:31%"></div></div>
+    <div><label class="f">Show requests</label>
+      <select id="sShow"><option value="all">All</option><option value="above">Above the line</option><option value="below">Below the line</option><option value="prot">Protected</option></select></div>
+  </div>
+  <p class="note">Line 0 (order fulfilment) is not requested on the form: it comes from the New Equipment and Service shares of the cost-centre plan, scaled by the order volume assumption. Plan PDAL includes range completion; keep "Plan PDAL" until all forms are back, then switch to requests only. Ranking uses T-shirt sizing: benefit size against remaining effort size gives a priority class P1 (XL benefit for S effort) to P5 (S benefit for XL effort). Inside a class: benefit per remaining hour, then strategic fit, then risk if not done.</p>
+</section>
+
+<section>
+  <h2>3. Where the line falls</h2>
+  <div class="grid g4" id="kpis"></div>
+  <h3>Capacity against demand (FTE)</h3>
+  <div id="bars"></div>
+  <div class="legend">
+    <span><i style="background:var(--navy)"></i>Line 0 order work</span>
+    <span><i style="background:var(--green)"></i>Line 1 sustaining and mandatory</span>
+    <span><i style="background:var(--blue)"></i>Ranked, above the line</span>
+    <span><i style="background:var(--or)"></i>Ranked, below the line</span>
+  </div>
+</section>
+
+<section>
+  <h2>4. Ranked requests</h2>
+  <div class="scroll"><table id="tReq"></table></div>
+  <p class="note" id="reqNote"></p>
+</section>
+
+
+<section>
+  <h2>5. Prioritisation lists</h2>
+  <div class="grid g4">
+    <div><label class="f">Group by</label>
+      <select id="sGroup"><option value="seg">Business segment (R&amp;D scope)</option><option value="fn">Engineering function</option><option value="cc">Cost centre (team)</option></select></div>
+    <div><label class="f">Include protected requests</label>
+      <select id="sGProt"><option value="no">No, ranked requests only</option><option value="yes">Yes, show line 1 and mandatory too</option></select></div>
+  </div>
+  <h3>Benefit x remaining effort matrix (requests, FTE)</h3>
+  <div id="matrix"></div>
+  <div id="groups"></div>
+  <p class="note">Team waterline: capacity of the function or cost centre after reserve, minus its line 0 and its plan PDAL (or its bucket 1 requests if higher) and mandatory requests. Requests then fill the team room in priority order. "Global" is the status in the overall ranking of section 4. Requests are placed in a team by the cost centre on the form; without one, by discipline and resource type at function level.</p>
+</section>
+
+<section>
+  <h2>6. Capacity by function</h2>
+  <div class="scroll" style="max-height:none"><table id="tCap"></table></div>
+  <p class="note">Plan activity split from the cost-centre mix (New Equipment, PDAL, PD, TD, Service, Others). Lines without a split are shown as "no split".</p>
+</section>
+</main>
+<footer>Strictly Confidential - Sidel Property. Data stays in this browser page; use Save scenario to keep a copy.</footer>
+<script>const BASELINE = [{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107534","ie":"Internal","fte":13.0,"hpf":1300.0,"rate":77.5,"ne":0.0556,"pd":0.1566,"td":0.0391,"pdal":0.7487,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107536","ie":"Internal","fte":15.0,"hpf":1300.0,"rate":73.9,"ne":0.1941,"pd":0.1546,"td":0.0,"pdal":0.628,"sv":0.0016,"ot":0.0217},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107538","ie":"Internal","fte":9.0,"hpf":1300.0,"rate":73.8,"ne":0.1562,"pd":0.2308,"td":0.0417,"pdal":0.5699,"sv":0.0,"ot":0.0014},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107554","ie":"Internal","fte":3.0,"hpf":686.4,"rate":80.6,"ne":0.0,"pd":0.8322,"td":0.0,"pdal":0.1678,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107571","ie":"Internal","fte":5.0,"hpf":1400.0,"rate":85.2,"ne":0.2793,"pd":0.2591,"td":0.0,"pdal":0.4614,"sv":0.0,"ot":0.0002},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412310","ie":"Internal","fte":25.0,"hpf":1500.0,"rate":69.2,"ne":0.5014,"pd":0.1179,"td":0.0015,"pdal":0.2694,"sv":0.0419,"ot":0.0678},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412320","ie":"Internal","fte":6.0,"hpf":1800.0,"rate":78.4,"ne":0.0124,"pd":0.1798,"td":0.0815,"pdal":0.7263,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412340","ie":"Internal","fte":7.0,"hpf":1500.0,"rate":66.7,"ne":0.5107,"pd":0.0839,"td":0.0003,"pdal":0.4022,"sv":0.0029,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412350","ie":"Internal","fte":7.0,"hpf":1400.0,"rate":67.1,"ne":0.023,"pd":0.0974,"td":0.0036,"pdal":0.8628,"sv":0.0,"ot":0.0133},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1422310","ie":"Internal","fte":6.0,"hpf":1400.0,"rate":67.9,"ne":0.3376,"pd":0.0076,"td":0.0,"pdal":0.2694,"sv":0.2811,"ot":0.1042},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1432510","ie":"Internal","fte":8.0,"hpf":1400.0,"rate":70.0,"ne":0.0725,"pd":0.4134,"td":0.0,"pdal":0.5004,"sv":0.0052,"ot":0.0085},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1457260","ie":"Internal","fte":16.0,"hpf":1500.0,"rate":68.0,"ne":0.3918,"pd":0.0942,"td":0.0011,"pdal":0.4102,"sv":0.0461,"ot":0.0566},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"S3212","ie":"Internal","fte":8.0,"hpf":1300.0,"rate":88.4,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"106011","ie":"Internal","fte":7.0,"hpf":1400.0,"rate":104.0,"ne":0.5089,"pd":0.0239,"td":0.0001,"pdal":0.4037,"sv":0.0318,"ot":0.0316},{"fn":"CTO & DOCUMENTATION","cc":"106016","ie":"Internal","fte":4.0,"hpf":1200.0,"rate":110.7,"ne":0.506,"pd":0.0,"td":0.0,"pdal":0.0759,"sv":0.0917,"ot":0.3265},{"fn":"CTO & DOCUMENTATION","cc":"106017","ie":"Internal","fte":4.0,"hpf":1300.0,"rate":98.0,"ne":0.3708,"pd":0.0048,"td":0.0,"pdal":0.0,"sv":0.2706,"ot":0.3537},{"fn":"CTO & DOCUMENTATION","cc":"107542","ie":"Internal","fte":5.0,"hpf":1400.0,"rate":70.6,"ne":0.2562,"pd":0.0379,"td":0.0,"pdal":0.7052,"sv":0.0007,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1332311","ie":"Internal","fte":6.0,"hpf":1400.0,"rate":63.1,"ne":0.3617,"pd":0.0,"td":0.0,"pdal":0.6221,"sv":0.0065,"ot":0.0097},{"fn":"CTO & DOCUMENTATION","cc":"1332313","ie":"Internal","fte":6.0,"hpf":1600.0,"rate":47.7,"ne":0.5119,"pd":0.0,"td":0.0,"pdal":0.4078,"sv":0.0594,"ot":0.0209},{"fn":"CTO & DOCUMENTATION","cc":"1334112","ie":"Internal","fte":4.0,"hpf":1300.0,"rate":37.0,"ne":0.6204,"pd":0.0,"td":0.0,"pdal":0.3617,"sv":0.0068,"ot":0.0111},{"fn":"CTO & DOCUMENTATION","cc":"1412211","ie":"Internal","fte":11.0,"hpf":1400.0,"rate":90.0,"ne":0.888,"pd":0.0024,"td":0.0001,"pdal":0.1,"sv":0.0,"ot":0.0094},{"fn":"CTO & DOCUMENTATION","cc":"1412361","ie":"Internal","fte":2.0,"hpf":1400.0,"rate":73.9,"ne":0.0232,"pd":0.0303,"td":0.1781,"pdal":0.7684,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1422211","ie":"Internal","fte":3.0,"hpf":1500.0,"rate":113.0,"ne":0.6238,"pd":0.0,"td":0.0,"pdal":0.3323,"sv":0.0439,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1432511","ie":"Internal","fte":5.0,"hpf":1300.0,"rate":114.3,"ne":0.6136,"pd":0.0094,"td":0.0,"pdal":0.3526,"sv":0.0,"ot":0.0245},{"fn":"CTO & DOCUMENTATION","cc":"1452211","ie":"Internal","fte":8.0,"hpf":1500.0,"rate":85.0,"ne":0.5784,"pd":0.1051,"td":0.0,"pdal":0.1988,"sv":0.1165,"ot":0.0012},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107549","ie":"Internal","fte":23.0,"hpf":1300.0,"rate":87.51,"ne":0.064,"pd":0.4181,"td":0.0131,"pdal":0.4875,"sv":0.0,"ot":0.0173},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107550","ie":"Internal","fte":13.0,"hpf":1400.0,"rate":77.7,"ne":0.0446,"pd":0.5392,"td":0.0084,"pdal":0.3959,"sv":0.0,"ot":0.0119},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107570","ie":"Internal","fte":9.0,"hpf":1500.0,"rate":77.9,"ne":0.3028,"pd":0.2269,"td":0.0,"pdal":0.467,"sv":0.002,"ot":0.0013},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1412210","ie":"Internal","fte":32.0,"hpf":1500.0,"rate":72.2,"ne":0.1109,"pd":0.1869,"td":0.0215,"pdal":0.6793,"sv":0.0001,"ot":0.0015},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1422210","ie":"Internal","fte":8.0,"hpf":1400.0,"rate":63.6,"ne":0.3458,"pd":0.0033,"td":0.0232,"pdal":0.6164,"sv":0.0114,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1432710","ie":"Internal","fte":8.0,"hpf":1700.0,"rate":73.4,"ne":0.0668,"pd":0.2992,"td":0.0,"pdal":0.6331,"sv":0.0009,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1458310","ie":"Internal","fte":10.0,"hpf":1600.0,"rate":68.3,"ne":0.1217,"pd":0.2951,"td":0.0,"pdal":0.5739,"sv":0.0021,"ot":0.0072},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"S3210","ie":"Internal","fte":17.0,"hpf":1400.0,"rate":87.1,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0004","ie":"Internal","fte":30.0,"hpf":1300.0,"rate":19.7,"ne":0.2551,"pd":0.1537,"td":0.0,"pdal":0.5904,"sv":0.0,"ot":0.0008},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0005","ie":"Internal","fte":18.0,"hpf":920.0,"rate":18.0,"ne":0.5217,"pd":0.0578,"td":0.0,"pdal":0.4153,"sv":0.0,"ot":0.0051},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0006","ie":"Internal","fte":3.0,"hpf":1600.0,"rate":24.8,"ne":0.4867,"pd":0.4196,"td":0.0,"pdal":0.0938,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0007","ie":"Internal","fte":15.0,"hpf":1300.0,"rate":17.4,"ne":0.4815,"pd":0.4925,"td":0.0,"pdal":0.026,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0008","ie":"Internal","fte":8.0,"hpf":1400.0,"rate":18.8,"ne":0.3881,"pd":0.0064,"td":0.0,"pdal":0.5341,"sv":0.0713,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0009","ie":"Internal","fte":15.0,"hpf":1000.0,"rate":22.2,"ne":0.1581,"pd":0.1238,"td":0.0,"pdal":0.7181,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0010","ie":"Internal","fte":21.0,"hpf":821.3,"rate":21.2,"ne":0.207,"pd":0.1638,"td":0.0188,"pdal":0.5934,"sv":0.0,"ot":0.0169},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0011","ie":"Internal","fte":6.0,"hpf":1300.0,"rate":21.3,"ne":0.4321,"pd":0.2771,"td":0.0,"pdal":0.2907,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0012","ie":"Internal","fte":2.0,"hpf":1400.0,"rate":31.2,"ne":0.8278,"pd":0.1638,"td":0.0,"pdal":0.0084,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0016","ie":"Internal","fte":27.0,"hpf":1200.0,"rate":19.5,"ne":0.2343,"pd":0.0,"td":0.0,"pdal":0.6235,"sv":0.0,"ot":0.1422},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107534","ie":"External","fte":4.0,"hpf":1500.0,"rate":87.65,"ne":0.0862,"pd":0.0545,"td":0.0458,"pdal":0.8082,"sv":0.0054,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107536","ie":"External","fte":4.0,"hpf":1500.0,"rate":70.69,"ne":0.4101,"pd":0.1654,"td":0.0186,"pdal":0.3845,"sv":0.014,"ot":0.0073},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107538","ie":"External","fte":9.0,"hpf":1400.0,"rate":60.09,"ne":0.3222,"pd":0.1744,"td":0.0227,"pdal":0.478,"sv":0.0,"ot":0.0027},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107554","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"107571","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412310","ie":"External","fte":6.0,"hpf":1400.0,"rate":48.41,"ne":0.3598,"pd":0.0796,"td":0.1276,"pdal":0.422,"sv":0.0,"ot":0.0111},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412320","ie":"External","fte":0.0,"hpf":0.0,"rate":90.0,"ne":0.0,"pd":0.0,"td":0.9288,"pdal":0.0712,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412340","ie":"External","fte":3.0,"hpf":1200.0,"rate":38.43,"ne":0.1077,"pd":0.0364,"td":0.0,"pdal":0.8559,"sv":0.0,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1412350","ie":"External","fte":5.0,"hpf":1200.0,"rate":46.88,"ne":0.1597,"pd":0.0542,"td":0.0458,"pdal":0.7157,"sv":0.0246,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1422310","ie":"External","fte":0.0,"hpf":600.0,"rate":40.0,"ne":0.128,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.872,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1432510","ie":"External","fte":3.0,"hpf":1300.0,"rate":48.41,"ne":0.0138,"pd":0.145,"td":0.0,"pdal":0.7693,"sv":0.0698,"ot":0.0021},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"1457260","ie":"External","fte":3.0,"hpf":2000.0,"rate":59.73,"ne":0.4754,"pd":0.0053,"td":0.0,"pdal":0.4702,"sv":0.0492,"ot":0.0},{"fn":"AUTOMATION / ELECTRICAL / HMI","cc":"S3212","ie":"External","fte":1.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"106011","ie":"External","fte":1.0,"hpf":1700.0,"rate":58.56,"ne":0.9102,"pd":0.0,"td":0.0,"pdal":0.0704,"sv":0.0036,"ot":0.0158},{"fn":"CTO & DOCUMENTATION","cc":"106016","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"106017","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"107542","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1332311","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1332313","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1334112","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1412211","ie":"External","fte":4.0,"hpf":1300.0,"rate":43.52,"ne":0.9631,"pd":0.0,"td":0.0,"pdal":0.0296,"sv":0.0073,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1412361","ie":"External","fte":0.0,"hpf":0.0,"rate":90.0,"ne":0.02,"pd":0.2007,"td":0.0,"pdal":0.7793,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1422211","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"CTO & DOCUMENTATION","cc":"1432511","ie":"External","fte":6.0,"hpf":1200.0,"rate":34.76,"ne":0.572,"pd":0.0026,"td":0.0,"pdal":0.3575,"sv":0.0534,"ot":0.0145},{"fn":"CTO & DOCUMENTATION","cc":"1452211","ie":"External","fte":1.0,"hpf":1100.0,"rate":33.64,"ne":0.4168,"pd":0.0,"td":0.0,"pdal":0.4921,"sv":0.0832,"ot":0.0079},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107549","ie":"External","fte":8.0,"hpf":2200.0,"rate":62.52,"ne":0.08,"pd":0.4827,"td":0.1715,"pdal":0.2619,"sv":0.0038,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107550","ie":"External","fte":0.0,"hpf":14000.0,"rate":51.42,"ne":0.1238,"pd":0.0793,"td":0.0,"pdal":0.7969,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"107570","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1412210","ie":"External","fte":10.0,"hpf":1800.0,"rate":40.37,"ne":0.5434,"pd":0.1016,"td":0.0038,"pdal":0.3513,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1422210","ie":"External","fte":3.0,"hpf":2240.0,"rate":35.77,"ne":0.2557,"pd":0.0006,"td":0.1258,"pdal":0.6179,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1432710","ie":"External","fte":4.0,"hpf":2000.0,"rate":35.21,"ne":0.1148,"pd":0.2898,"td":0.0,"pdal":0.5954,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"1458310","ie":"External","fte":3.0,"hpf":1600.0,"rate":40.78,"ne":0.1948,"pd":0.3214,"td":0.0,"pdal":0.4837,"sv":0.0,"ot":0.0},{"fn":"DESIGN MANAGEMENT & MECHANICAL","cc":"S3210","ie":"External","fte":2.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0004","ie":"External","fte":0.0,"hpf":1200.0,"rate":15.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":1.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0005","ie":"External","fte":1.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0006","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0007","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0008","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0009","ie":"External","fte":1.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0010","ie":"External","fte":1.0,"hpf":200.0,"rate":15.0,"ne":0.1719,"pd":0.8281,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0011","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0012","ie":"External","fte":0.0,"hpf":0.0,"rate":0.0,"ne":0.0,"pd":0.0,"td":0.0,"pdal":0.0,"sv":0.0,"ot":0.0},{"fn":"INDIA ENGINEERING HUB","cc":"F300IN0016","ie":"External","fte":2.0,"hpf":600.0,"rate":15.0,"ne":0.1701,"pd":0.0,"td":0.0,"pdal":0.8072,"sv":0.0,"ot":0.0228}];
+const CCNAMES = {"107534": "Automation - HLI-HMI", "107536": "Blowers Automation", "107538": "Blowers Electrical", "107554": "Automation 4.0", "107571": "BEA Overwrapping", "1412310": "Equipment and Services Engineering", "1412320": "Equipment and Services Engineering", "1412340": "Equipment and Services Engineering", "1412350": "Equipment and Services Engineering", "1422310": "EPI-AE VR Tun Auto", "1432510": "Equipment and Services Engineering", "1457260": "Equipment and Services Engineering", "S3212": "AUTOMATION", "106011": "B&S - CTO EQUIPMENT & LINE IMPROVEMENT", "106016": "B&S - CTO GLOBAL TECHNICAL DOCUMENTATION", "106017": "PRODUCT CUSTOMIZAT", "107542": "B&S - DOCUMENTATION", "1332311": "Sidel Beijing - BEIJING ENGINEERING", "1332313": "BEIJING - CTO ENGINEERING", "1334112": "BEIJING - CTO ENGINEERING EOL", "1412211": "PS&SO PS-CTO EQUIPMENT & LI (PARMA)", "1412361": "PROD CARE AUTOMATION", "1422211": "PS&SO PS-CTO EQUIPMENT & LI (VERONA)", "1432511": "CTO & Industrial Engineering", "1452211": "PS&SO PS-CTO Equipment & LI EOL (Parma)", "107549": "ARCHIT AND MODUL OWNER", "107550": "ARCHIT AND MODUL OWNER", "107570": "Design management Overwrapping", "1412210": "PC FILLING DESIGN", "1422210": "PC FILLING DESIGN", "1432710": "LAB INNOVATION", "1458310": "EPI-DES EOL PC PACK", "S3210": "Mechanical", "F300IN0004": "MECH_BFLCCF", "F300IN0005": "ELEC_POOL", "F300IN0006": "INA1F300 MECH_OWRP", "F300IN0007": "MECH_FHPC", "F300IN0008": "MECH_TUNNEL", "F300IN0009": "AUTO_POOL", "F300IN0010": "MDM_DOC_CAL", "F300IN0011": "MECH_PALDEPAL", "F300IN0012": "ROBOTICS", "F300IN0016": "DESIGN"};
+/* Minimal .xlsx reader: zip + XML, no external library. Returns {SheetNames, data:{name:aoa}, hidden:{name:bool}} */
+async function readXlsx(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) throw new Error("Not an .xlsx file (zip directory not found). Save it as .xlsx first.");
+  const n = dv.getUint16(eocd + 10, true); let p = dv.getUint32(eocd + 16, true);
+  const entries = {};
+  const td = new TextDecoder();
+  for (let k = 0; k < n; k++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), off = dv.getUint32(p + 42, true);
+    const name = td.decode(u8.subarray(p + 46, p + 46 + nl));
+    entries[name] = {method, csize, off};
+    p += 46 + nl + el + cl;
+  }
+  async function file(name) {
+    const e = entries[name] || entries[name.replace(/^\//, "")];
+    if (!e) return null;
+    const ln = dv.getUint16(e.off + 26, true), le = dv.getUint16(e.off + 28, true);
+    const data = u8.subarray(e.off + 30 + ln + le, e.off + 30 + ln + le + e.csize);
+    if (e.method === 0) return td.decode(data);
+    const ds = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(ds).text();
+  }
+  const parse = s => new DOMParser().parseFromString(s, "application/xml");
+  const tags = (node, t) => node.getElementsByTagNameNS("*", t);
+  const sst = [];
+  const ss = await file("xl/sharedStrings.xml");
+  if (ss) for (const si of tags(parse(ss), "si")) sst.push([...tags(si, "t")].map(t => t.textContent).join(""));
+  const wb = parse(await file("xl/workbook.xml"));
+  const rels = parse(await file("xl/_rels/workbook.xml.rels"));
+  const relMap = {};
+  for (const r of tags(rels, "Relationship")) relMap[r.getAttribute("Id")] = r.getAttribute("Target");
+  const out = {SheetNames: [], data: {}, hidden: {}};
+  const colIdx = ref => { let c = 0; for (const ch of ref.replace(/[0-9]/g, "")) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
+  for (const sh of tags(wb, "sheet")) {
+    const name = sh.getAttribute("name");
+    const rid = sh.getAttribute("r:id") || [...sh.attributes].find(a => a.localName === "id")?.value;
+    let target = relMap[rid] || "";
+    target = target.startsWith("/") ? target.slice(1) : "xl/" + target.replace(/^\.\//, "");
+    const xml = await file(target);
+    out.SheetNames.push(name);
+    out.hidden[name] = (sh.getAttribute("state") || "visible") !== "visible";
+    const aoa = [];
+    if (xml) {
+      for (const row of tags(parse(xml), "row")) {
+        const ri = parseInt(row.getAttribute("r")) - 1;
+        const arr = aoa[ri] = aoa[ri] || [];
+        for (const c of tags(row, "c")) {
+          const ref = c.getAttribute("r"), t = c.getAttribute("t");
+          const v = tags(c, "v")[0];
+          let val = null;
+          if (t === "s") val = v ? sst[parseInt(v.textContent)] : null;
+          else if (t === "inlineStr") val = [...tags(c, "t")].map(x => x.textContent).join("");
+          else if (t === "str" || t === "e") val = v ? v.textContent : null;
+          else if (t === "b") val = v ? v.textContent === "1" : null;
+          else val = v ? parseFloat(v.textContent) : null;
+          arr[colIdx(ref)] = val;
+        }
+      }
+    }
+    for (let i = 0; i < aoa.length; i++) if (!aoa[i]) aoa[i] = [];
+    out.data[name] = aoa;
+  }
+  return out;
+}
+const FN_SHORT = {"AUTOMATION / ELECTRICAL / HMI":"AEH","CTO & DOCUMENTATION":"CTO & Doc","DESIGN MANAGEMENT & MECHANICAL":"D&M","INDIA ENGINEERING HUB":"IEH"};
+let CAP = [];          // capacity rows
+let REQ = [];          // requests
+let OVR = {};          // overrides by request key: auto | above | exclude
+let capSource = "";
+const $ = id => document.getElementById(id);
+const num = v => { if (v === null || v === undefined || v === "") return 0; const n = parseFloat(String(v).replace(",", ".")); return isNaN(n) ? 0 : n; };
+const fmt = (v, d = 1) => (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d});
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const norm = s => String(s ?? "").toLowerCase().replace(/[^a-z0-9%]+/g, " ").trim();
+
+/* ---------------- capacity loading ---------------- */
+function loadCapRows(rows, src) {
+  CAP = rows.filter(r => r.fte > 0 || r.hpf > 0);
+  capSource = src;
+  const fns = [...new Set(CAP.map(r => r.fn))];
+  const sel = $("sFn"); const cur = sel.value;
+  sel.innerHTML = '<option value="ALL">All engineering</option>' + fns.map(f => `<option value="${esc(f)}">${esc(FN_SHORT[f] || f)}</option>`).join("");
+  if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+  const fte = CAP.reduce((a, r) => a + r.fte, 0);
+  $("capInfo").innerHTML = `<b>${esc(src)}</b>: ${CAP.length} cost-centre lines, ${fmt(fte, 0)} FTE.`;
+  render();
+}
+function parseCapWorkbook(wb, fname) {
+  let best = null;
+  for (const name of wb.SheetNames) {
+    const aoa = wb.data[name];
+    const hi = aoa.findIndex(r => r && r.some(c => norm(c) === "function") && r.some(c => norm(c).startsWith("fte input")));
+    if (hi < 0) continue;
+    const score = (wb.hidden[name] ? 0 : 10) + (name.trim() === "Plan Cost Center." ? 5 : 0);
+    if (!best || score > best.score) best = {name, aoa, hi, score};
+  }
+  if (!best) throw new Error("No sheet with a Function / FTE Input header found.");
+  const h = best.aoa[best.hi].map(norm);
+  const col = key => h.findIndex(x => x.startsWith(key));
+  const c = {fn: col("function"), cc: col("cost center"), ie: col("internal"), fte: col("fte input"), hpf: col("hours fte"),
+             rate: col("hourly rate"), team: col("team name"), ne: col("new equipment %"), pd: col("pdp pd %"), td: col("pdp td %"),
+             pdal: col("pdp pdal %"), sv: col("service %"), ot: col("others %")};
+  const rows = [];
+  for (const r of best.aoa.slice(best.hi + 1)) {
+    if (!r || !r[c.fn] || /^(grand )?total/i.test(String(r[c.fn]).trim())) continue;
+    rows.push({fn: String(r[c.fn]).trim(), cc: String(r[c.cc] ?? "").trim(), team: c.team >= 0 ? String(r[c.team] ?? "").trim() : "", ie: String(r[c.ie] ?? ""), fte: num(r[c.fte]), hpf: num(r[c.hpf]),
+               rate: num(r[c.rate]), ne: num(r[c.ne]), pd: num(r[c.pd]), td: num(r[c.td]), pdal: num(r[c.pdal]), sv: num(r[c.sv]), ot: num(r[c.ot])});
+  }
+  loadCapRows(rows, `${fname} (sheet "${best.name.trim()}")`);
+}
+
+/* ---------------- request loading ---------------- */
+const REQ_FIELDS = {
+  site: ["site"], name: ["project name", "request"], bucket: ["bucket", "line"], mode: ["cto eto"], platform: ["platform product line", "platform"],
+  func: ["requesting function"], mand: ["mandatory"], carry: ["carry over"], benefit: ["annual benefit k eur"], fit: ["strategic fit 1 5"],
+  risk: ["risk if not done 1 5"], fte: ["fte"], test: ["test hours"], ext: ["external spend k eur"], proto: ["prototype material k eur"],
+  capex: ["capex k eur"], milestone: ["target milestone"], due: ["due date"], owner: ["owner"], disc: ["discipline"],
+  res: ["resource type"], code: ["hiplan wbs sciforma code"], po: ["platform owner"], deal: ["deal number pd only"], pdaltype: ["pdal type"],
+  seg: ["business segment"], cc: ["cost centre team", "cost centre", "cost center"], remh: ["remaining effort h"],
+  bovr: ["benefit size override"], eovr: ["effort size override"]
+};
+function parseReqWorkbook(wb, fname) {
+  const name = wb.SheetNames.find(n => norm(n) === "request form") || wb.SheetNames[0];
+  const aoa = wb.data[name];
+  const hi = aoa.findIndex(r => r && r.some(c => norm(c) === "site") && r.some(c => norm(c) === "project name"));
+  if (hi < 0) throw new Error(`${fname}: no "Site / Project name" header found.`);
+  const h = aoa[hi].map(norm);
+  const idx = {};
+  for (const [k, keys] of Object.entries(REQ_FIELDS)) idx[k] = h.findIndex(x => keys.includes(x));
+  let funcCell = "";
+  const ins = wb.data["Instructions"];
+  if (ins) { const a = ins; const r = a.find(r => r && r.some(c => norm(c) === "function submitting this form")); if (r) funcCell = r.filter(Boolean).slice(-1)[0]; }
+  let added = 0, skipped = 0;
+  aoa.slice(hi + 1).forEach((r, i) => {
+    if (!r) return;
+    const g = k => idx[k] >= 0 ? r[idx[k]] : null;
+    const nm = g("name");
+    if (!nm || String(nm).trim() === "") return;
+    if (/^example/i.test(String(nm).trim()) || /capper torque drift on 38 mm head/i.test(String(nm))) { skipped++; return; }
+    const b = String(g("bucket") ?? "").trim();
+    REQ.push({key: `${fname}#${i + hi + 2}`, file: fname, row: i + hi + 2, site: g("site") || "", name: String(nm).trim(),
+      bucket: parseInt(b.charAt(0)) || 0, bucketLabel: b, mode: g("mode") || "", platform: g("platform") || "",
+      func: g("func") || funcCell || "", mand: String(g("mand") || "").toUpperCase().startsWith("Y"),
+      benefit: num(g("benefit")), fit: num(g("fit")), risk: num(g("risk")), fte: num(g("fte")), test: num(g("test")),
+      ext: num(g("ext")), proto: num(g("proto")), capex: num(g("capex")), due: g("due") || "", owner: g("owner") || "",
+      disc: g("disc") || "", res: g("res") || "", code: g("code") || "", po: g("po") || "", pdaltype: g("pdaltype") || "",
+      seg: String(g("seg") || "").trim(), ccLabel: String(g("cc") || "").trim(), cc: String(g("cc") || "").split("|")[0].trim(),
+      remh: num(g("remh")), bovr: String(g("bovr") || "").trim().toUpperCase(), eovr: String(g("eovr") || "").trim().toUpperCase()});
+    added++;
+  });
+  return {added, skipped};
+}
+function reqFunction(q) {
+  if (q.cc) { const c = CAP.find(r => r.cc === q.cc); if (c) return c.fn; }
+  const d = String(q.disc).toLowerCase(), res = String(q.res).toLowerCase();
+  if (res.includes("ieh") || String(q.site).toLowerCase().includes("pune")) return "INDIA ENGINEERING HUB";
+  if (d.startsWith("mechanical")) return "DESIGN MANAGEMENT & MECHANICAL";
+  if (d.startsWith("automation") || d.startsWith("electrical") || d.startsWith("hmi")) return "AUTOMATION / ELECTRICAL / HMI";
+  if (d.startsWith("documentation")) return "CTO & DOCUMENTATION";
+  return "";
+}
+
+/* ---------------- T-shirt sizing ---------------- */
+const SIZES = ["S", "M", "L", "XL"];
+function sizeOf(v, m, l, xl) { return v < m ? "S" : v < l ? "M" : v < xl ? "L" : "XL"; }
+function pClass(b, e) { return Math.max(1, Math.min(5, 3 - (SIZES.indexOf(b) - SIZES.indexOf(e)))); }
+function teamName(cc) { const c = CAP.find(r => r.cc === cc && r.team); return c ? c.team : (typeof CCNAMES !== "undefined" && CCNAMES[cc]) || ""; }
+
+/* ---------------- calculation ---------------- */
+function prioSort(a, b) {
+  return (b.ovr === "above") - (a.ovr === "above") || a.pc - b.pc || b.ratio - a.ratio || b.fit - a.fit || b.risk - a.risk || a.fte - b.fte;
+}
+function compute() {
+  const fn = $("sFn").value;
+  const cap = CAP.filter(r => fn === "ALL" || r.fn === fn);
+  const reserve = num($("sReserve").value) / 100, vol = num($("sVol").value) / 100, pdalChg = num($("sPdalChg").value) / 100;
+  const hEU = num($("sHEU").value) || 1500, hIEH = num($("sHIEH").value) || 1650;
+  const bB = [num($("bM").value), num($("bL").value), num($("bXL").value)], eB = [num($("eM").value), num($("eL").value), num($("eXL").value)];
+  const capFte = cap.reduce((a, r) => a + r.fte, 0);
+  const capH = cap.reduce((a, r) => a + r.fte * r.hpf, 0);
+  const capEur = cap.reduce((a, r) => a + r.fte * r.hpf * r.rate, 0);
+  const extFte = cap.filter(r => /ext/i.test(r.ie)).reduce((a, r) => a + r.fte, 0);
+  const eurPerFte = capFte ? capEur / capFte : 0;
+  const avail = capFte * (1 - reserve);
+  const line0 = cap.reduce((a, r) => a + r.fte * (r.ne + r.sv), 0) * (1 + vol);
+  const planPdal = cap.reduce((a, r) => a + r.fte * r.pdal, 0) * (1 + pdalChg);
+
+  const reqs = REQ.filter(q => fn === "ALL" || reqFunction(q) === fn).map(q => ({...q, ovr: OVR[q.key] || "auto"}));
+  reqs.forEach(q => {
+    q.fnA = reqFunction(q);
+    const hpf = /ieh|pune/i.test(q.res + " " + q.site) || q.fnA === "INDIA ENGINEERING HUB" ? hIEH : hEU;
+    if (!q.fte && q.remh) q.fte = Math.min(q.remh, hpf) / hpf;   // FTE in 2027 when only hours are given
+    q.effH = q.remh || q.fte * hpf;
+    q.bSize = SIZES.includes(q.bovr) ? q.bovr : (q.benefit || q.benefit === 0) && (q.benefit > 0) ? sizeOf(q.benefit, ...bB) : "S";
+    q.eSize = SIZES.includes(q.eovr) ? q.eovr : sizeOf(q.effH, ...eB);
+    q.pc = pClass(q.bSize, q.eSize);
+    q.ratio = q.effH > 0 ? q.benefit * 1000 / q.effH : 0;   // EUR benefit per remaining hour
+    q.score = q.pc;
+    const fr = CAP.filter(r => r.fn === reqFunction(q));
+    const fFte = fr.reduce((a, r) => a + r.fte, 0);
+    q.eur = q.fte * (fFte ? fr.reduce((a, r) => a + r.fte * r.hpf * r.rate, 0) / fFte : eurPerFte);
+    q.hours = q.fte * (/ieh|pune/i.test(q.res + " " + q.site) ? hIEH : hEU);
+  });
+  const b1 = reqs.filter(q => q.ovr !== "exclude" && (q.bucket === 1 || q.mand));
+  const usePlanPdal = $("sPdalSrc").value === "plan";
+  const b1Fte = b1.filter(q => q.bucket === 1).reduce((a, q) => a + q.fte, 0);
+  const mandFte = b1.filter(q => q.bucket !== 1).reduce((a, q) => a + q.fte, 0);
+  const prot = (usePlanPdal ? Math.max(planPdal, b1Fte) : b1Fte) + mandFte;
+  const room = avail - line0 - prot;
+  const ranked = reqs.filter(q => q.ovr !== "exclude" && !(q.bucket === 1 || q.mand))
+                     .sort(prioSort);
+  let cum = 0, cut = false;
+  ranked.forEach((q, i) => {
+    q.rank = i + 1; cum += q.fte; q.cum = cum;
+    if (q.ovr === "above") q.status = "above";
+    else if (!cut && cum <= room + 1e-9) q.status = "above";
+    else { q.status = "below"; cut = true; }
+  });
+  b1.forEach(q => q.status = "prot");
+  reqs.filter(q => q.ovr === "exclude").forEach(q => q.status = "excl");
+  const above = ranked.filter(q => q.status === "above").reduce((a, q) => a + q.fte, 0);
+  const aboveEur = ranked.filter(q => q.status === "above").reduce((a, q) => a + q.eur, 0);
+  const belowEur = ranked.filter(q => q.status === "below").reduce((a, q) => a + q.eur, 0);
+  const below = ranked.filter(q => q.status === "below").reduce((a, q) => a + q.fte, 0);
+  // team waterlines (function and cost centre)
+  const teamRoom = key => {
+    const tc = cap.filter(r => key(r));
+    const tf = tc.reduce((a, r) => a + r.fte, 0);
+    return {fte: tf, line0: tc.reduce((a, r) => a + r.fte * (r.ne + r.sv), 0) * (1 + vol), pdal: tc.reduce((a, r) => a + r.fte * r.pdal, 0) * (1 + pdalChg), avail: tf * (1 - reserve)};
+  };
+  return {teamRoom, fn, cap, capFte, capH, capEur, extFte, eurPerFte, avail, reserve, line0, planPdal, usePlanPdal, prot, room, ranked, b1, reqs, above, below, aboveEur, belowEur};
+}
+
+/* ---------------- rendering ---------------- */
+function sizes(q) { return `<span class="sz">${q.bSize}</span>x<span class="sz" style="margin-left:2px">${q.eSize}</span> <span class="pc p${q.pc}">P${q.pc}</span>`; }
+function kpi(v, l, cls = "") { return `<div class="kpi ${cls}"><div class="v">${v}</div><div class="l">${l}</div></div>`; }
+function render() {
+  if (!CAP.length) {
+    $("kpis").innerHTML = kpi("-", "Load the cost-centre plan to start", "grey");
+    $("bars").innerHTML = ""; $("tReq").innerHTML = ""; $("tCap").innerHTML = ""; return;
+  }
+  const R = compute();
+  const free = R.room - R.above;
+  $("kpis").innerHTML =
+    kpi(fmt(R.capFte, 0) + " FTE", `Capacity, ${fmt(R.capH, 0)} h, EUR ${fmt(R.capEur / 1e6, 2)}M; ${fmt(R.avail, 0)} FTE after ${fmt(R.reserve * 100, 0)}% reserve`, "navy") +
+    kpi(fmt(R.line0, 1) + " FTE", "Line 0 order work and service (protected)", "navy") +
+    kpi(fmt(R.prot, 1) + " FTE", R.usePlanPdal ? `Line 1 at plan PDAL (${fmt(R.planPdal, 0)} FTE, or bucket 1 requests if higher) plus mandatory requests` : `Line 1 and mandatory: ${R.b1.length} requests`, "green") +
+    kpi(fmt(R.room, 1) + " FTE", "Room left for ranked requests (lines 2 to 4)", R.room < 0 ? "or" : "") +
+    kpi(fmt(R.above, 1) + " FTE", `Above the line: ${R.ranked.filter(q => q.status === "above").length} requests, EUR ${fmt(R.aboveEur / 1e6, 2)}M`, "") +
+    kpi(fmt(R.below, 1) + " FTE", `Below the line: ${R.ranked.filter(q => q.status === "below").length} requests, EUR ${fmt(R.belowEur / 1e6, 2)}M not funded`, "or") +
+    kpi(fmt(R.extFte, 0) + " FTE", "Externals in the plan, the flex", "grey") +
+    kpi((free >= 0 ? "" : "") + fmt(free, 1) + " FTE", free >= 0 ? "Capacity still unallocated after the cut" : "Over-commitment after forced items", free >= 0 ? "green" : "or");
+
+  // bars
+  const maxV = Math.max(R.capFte, R.line0 + R.prot + R.above + R.below, 1);
+  const W = 900, sc = v => Math.max(0, v) / maxV * (W - 160);
+  const seg = (x, w, c, t) => w > 0 ? `<rect x="${x}" y="0" width="${w}" height="34" fill="${c}"/>` + (w > 46 ? `<text x="${x + w / 2}" y="22" fill="#fff" font-size="12" font-weight="bold" text-anchor="middle">${t}</text>` : "") : "";
+  let x = 0, dem = "";
+  [[R.line0, "#003382"], [R.prot, "#669900"], [R.above, "#3399FF"], [R.below, "#E64B00"]].forEach(([v, c]) => { dem += seg(x, sc(v), c, fmt(v, 0)); x += sc(v); });
+  const capRes = sc(R.capFte - R.avail);
+  $("bars").innerHTML = `<svg viewBox="0 0 ${W} 110" width="100%" style="max-width:${W}px" font-family="Arial">
+    <text x="0" y="24" font-size="12" fill="#262626">Capacity</text>
+    <g transform="translate(140,2)">${seg(0, sc(R.avail), "#9DC3E6", fmt(R.avail, 0) + " available")}${seg(sc(R.avail), capRes, "#BFBFBF", "reserve")}</g>
+    <text x="0" y="78" font-size="12" fill="#262626">Demand</text>
+    <g transform="translate(140,56)">${dem}</g>
+    <line x1="${140 + sc(R.avail)}" x2="${140 + sc(R.avail)}" y1="0" y2="104" stroke="#E64B00" stroke-width="2" stroke-dasharray="5 3"/>
+    <text x="${Math.min(140 + sc(R.avail) + 4, W - 70)}" y="108" font-size="11" fill="#E64B00" font-weight="bold">waterline</text></svg>`;
+
+  // request table
+  const show = $("sShow").value;
+  const all = [...R.b1, ...R.ranked, ...R.reqs.filter(q => q.status === "excl")];
+  const rows = all.filter(q => show === "all" || q.status === show);
+  const tag = s => ({above: '<span class="tag t-above">Above</span>', below: '<span class="tag t-below">Below</span>', prot: '<span class="tag t-prot">Protected</span>', excl: '<span class="tag t-excl">Excluded</span>'}[s]);
+  let firstBelow = true;
+  $("tReq").innerHTML = `<tr><th>#</th><th>Status</th><th>Request</th><th>Site</th><th>Line</th><th>CTO/ETO</th><th>Function</th><th class="n">FTE</th><th class="n">k EUR</th><th class="n">Benefit k EUR</th><th>Segment</th><th>Benefit x effort</th><th class="n">Rem. h</th><th class="n">Fit</th><th class="n">Risk</th><th class="n">Cum. FTE</th><th>Owner</th><th>Decision</th></tr>` +
+    rows.map(q => {
+      let cls = q.status === "below" ? "below" : q.status === "prot" ? "prot" : "";
+      if (q.status === "below" && firstBelow) { cls += " cutline"; firstBelow = false; }
+      return `<tr class="${cls}"><td>${q.rank || ""}</td><td>${tag(q.status)}</td><td>${esc(q.name)}${q.mand ? ' <span class="warn">M</span>' : ""}<div class="note" style="margin:0">${[q.platform, q.func].filter(Boolean).map(esc).join(" | ")}</div></td>
+      <td>${esc(q.site)}</td><td>${q.bucket || "?"}</td><td>${esc(q.mode)}</td><td>${esc(FN_SHORT[q.fnA] || "unassigned")}${q.cc ? `<div class="note" style="margin:0">${esc(q.cc)} ${esc(teamName(q.cc))}</div>` : ""}</td>
+      <td class="n">${fmt(q.fte, 1)}</td><td class="n">${fmt(q.eur / 1000, 0)}</td><td class="n">${q.benefit ? fmt(q.benefit, 0) : ""}</td><td>${esc(q.seg)}</td><td>${sizes(q)}</td><td class="n">${fmt(q.effH, 0)}</td><td class="n">${q.fit || ""}</td><td class="n">${q.risk || ""}</td><td class="n">${q.cum ? fmt(q.cum, 1) : ""}</td><td>${esc(q.owner)}</td>
+      <td><select data-k="${esc(q.key)}" class="ovr"><option value="auto"${q.ovr === "auto" ? " selected" : ""}>Auto</option><option value="above"${q.ovr === "above" ? " selected" : ""}>Force above</option><option value="exclude"${q.ovr === "exclude" ? " selected" : ""}>Exclude</option></select></td></tr>`;
+    }).join("");
+  document.querySelectorAll(".ovr").forEach(s => s.onchange = e => { OVR[e.target.dataset.k] = e.target.value; render(); });
+  const missing = R.reqs.filter(q => !q.bucket || !q.fte || !q.site).length;
+  $("reqNote").innerHTML = REQ.length ? `${REQ.length} requests loaded${R.fn !== "ALL" ? `, ${R.reqs.length} in this perimeter (function from discipline and resource type)` : ""}. ${missing ? `<span class="warn">${missing} with missing bucket, FTE or site.</span>` : ""} M = mandatory. Cost per FTE at the average cost of the request's function (perimeter average, EUR ${fmt(R.eurPerFte / 1000, 1)}k, when the function is unassigned).` : "No request form loaded yet: the ranked part stays empty and the room left shows what is available for lines 2 to 4.";
+
+  renderGroups(R);
+  // capacity table
+  const groups = {};
+  R.cap.forEach(r => {
+    const g = groups[r.fn] ||= {int: 0, ext: 0, h: 0, eur: 0, ne: 0, pdal: 0, pd: 0, td: 0, sv: 0, ot: 0, ns: 0};
+    if (/ext/i.test(r.ie)) g.ext += r.fte; else g.int += r.fte;
+    g.h += r.fte * r.hpf; g.eur += r.fte * r.hpf * r.rate;
+    g.ne += r.fte * r.ne; g.pdal += r.fte * r.pdal; g.pd += r.fte * r.pd; g.td += r.fte * r.td; g.sv += r.fte * r.sv; g.ot += r.fte * r.ot;
+    g.ns += r.fte * Math.max(0, 1 - (r.ne + r.pdal + r.pd + r.td + r.sv + r.ot));
+  });
+  const tot = {int: 0, ext: 0, h: 0, eur: 0, ne: 0, pdal: 0, pd: 0, td: 0, sv: 0, ot: 0, ns: 0};
+  const line = (n, g, b) => `<tr${b ? ' style="font-weight:bold;background:#EEE"' : ""}><td>${esc(n)}</td><td class="n">${fmt(g.int, 0)}</td><td class="n">${fmt(g.ext, 0)}</td><td class="n">${fmt(g.h, 0)}</td><td class="n">${fmt(g.eur / 1e6, 2)}</td><td class="n">${fmt(g.h ? g.eur / g.h : 0, 1)}</td><td class="n">${fmt(g.ne, 1)}</td><td class="n">${fmt(g.pdal, 1)}</td><td class="n">${fmt(g.pd, 1)}</td><td class="n">${fmt(g.td, 1)}</td><td class="n">${fmt(g.sv + g.ot, 1)}</td><td class="n">${fmt(g.ns, 1)}</td></tr>`;
+  let html = `<tr><th>Function</th><th class="n">Internal FTE</th><th class="n">External FTE</th><th class="n">Hours</th><th class="n">EUR M</th><th class="n">EUR/h</th><th class="n">Orders FTE</th><th class="n">PDAL FTE</th><th class="n">PD FTE</th><th class="n">TD FTE</th><th class="n">Serv.+oth.</th><th class="n">No split</th></tr>`;
+  for (const [f, g] of Object.entries(groups)) { html += line(FN_SHORT[f] || f, g); for (const k in tot) tot[k] += g[k]; }
+  html += line("Total", tot, true);
+  $("tCap").innerHTML = html;
+  window._last = R;
+}
+
+function renderGroups(R) {
+  const incl = $("sGProt").value === "yes";
+  const pool = [...(incl ? R.b1 : []), ...R.ranked];
+  // matrix
+  const pcol = {1: "#006100", 2: "#669900", 3: "#FF9900", 4: "#E64B00", 5: "#C00000"};
+  let mx = `<table class="mx"><tr><th>Benefit \\ Effort</th>${SIZES.map(e => `<th>Effort ${e}</th>`).join("")}</tr>`;
+  [...SIZES].reverse().forEach(b => {
+    mx += `<tr><th>Benefit ${b}</th>` + SIZES.map(e => {
+      const qs = pool.filter(q => q.bSize === b && q.eSize === e); const p = pClass(b, e);
+      return `<td style="background:${pcol[p]}">P${p}<div style="font-weight:normal;font-size:11px">${qs.length} req, ${fmt(qs.reduce((a, q) => a + q.fte, 0), 1)} FTE</div></td>`;
+    }).join("") + "</tr>";
+  });
+  $("matrix").innerHTML = pool.length ? mx + "</table>" : '<p class="note">Load request forms to see the matrix.</p>';
+  if (!pool.length) { $("groups").innerHTML = ""; return; }
+  const by = $("sGroup").value;
+  const keyOf = q => by === "seg" ? (q.seg || "Segment not given") : by === "fn" ? (q.fnA || "Function not assigned") : (q.cc || (q.fnA ? "No cost centre: " + (FN_SHORT[q.fnA] || q.fnA) : "No cost centre"));
+  const groups = {};
+  pool.forEach(q => (groups[keyOf(q)] ||= []).push(q));
+  const order = Object.keys(groups).sort((a, b) => groups[b].reduce((s, q) => s + q.fte, 0) - groups[a].reduce((s, q) => s + q.fte, 0));
+  const tagS = s => ({above: '<span class="tag t-above">Above</span>', below: '<span class="tag t-below">Below</span>', prot: '<span class="tag t-prot">Protected</span>'}[s] || "");
+  let html = "";
+  for (const g of order) {
+    const qs = groups[g].slice().sort((a, b) => (a.status === "prot") === (b.status === "prot") ? prioSort(a, b) : (a.status === "prot" ? -1 : 1));
+    let head = esc(by === "fn" ? (FN_SHORT[g] || g) : g), team = null;
+    if (by === "cc" && CAP.some(r => r.cc === g)) { head += " " + esc(teamName(g)); team = R.teamRoom(r => r.cc === g); }
+    if (by === "fn" && CAP.some(r => r.fn === g)) team = R.teamRoom(r => r.fn === g);
+    let room = null;
+    if (team) {
+      const all = R.reqs.filter(q => keyOf(q) === g && q.status === "prot");
+      const b1 = all.filter(q => q.bucket === 1).reduce((a, q) => a + q.fte, 0), mand = all.filter(q => q.bucket !== 1).reduce((a, q) => a + q.fte, 0);
+      room = team.avail - team.line0 - (R.usePlanPdal ? Math.max(team.pdal, b1) : b1) - mand;
+    }
+    let cum = 0, cut = false;
+    const rows = qs.map((q, i) => {
+      let ts = "";
+      if (q.status !== "prot" && room !== null) {
+        cum += q.fte;
+        if (q.ovr === "above" || (!cut && cum <= room + 1e-9)) ts = '<span class="tag t-above">Fits</span>';
+        else { ts = '<span class="tag t-below">Over</span>'; cut = true; }
+      }
+      return `<tr class="${q.status === "below" ? "below" : q.status === "prot" ? "prot" : ""}"><td>${i + 1}</td><td>${sizes(q)}</td><td>${esc(q.name)}${q.mand ? ' <span class="warn">M</span>' : ""}<div class="note" style="margin:0">${[q.platform, q.site].filter(Boolean).map(esc).join(" | ")}</div></td>
+        <td>${esc(by === "seg" ? (FN_SHORT[q.fnA] || "") + (q.cc ? " " + q.cc : "") : q.seg)}</td><td class="n">${q.benefit ? fmt(q.benefit, 0) : ""}</td><td class="n">${fmt(q.effH, 0)}</td><td class="n">${fmt(q.fte, 1)}</td><td class="n">${fmt(q.eur / 1000, 0)}</td>
+        ${room !== null ? `<td class="n">${q.status === "prot" ? "" : fmt(cum, 1)}</td><td>${ts}</td>` : ""}<td>${tagS(q.status)}</td><td>${q.rank || ""}</td></tr>`;
+    }).join("");
+    const f = qs.reduce((a, q) => a + q.fte, 0);
+    const sub = room !== null ? ` | team capacity ${fmt(team.fte, 1)} FTE, line 0 ${fmt(team.line0, 1)}, room for ranked requests <b>${fmt(room, 1)} FTE</b>` : "";
+    html += `<div class="grp"><h3>${head}</h3><div class="note" style="margin:0 0 4px">${qs.length} requests, ${fmt(f, 1)} FTE${sub}</div>
+      <div class="scroll" style="max-height:none"><table><tr><th>#</th><th>Benefit x effort</th><th>Request</th><th>${by === "seg" ? "Team" : "Segment"}</th><th class="n">Benefit k EUR</th><th class="n">Rem. h</th><th class="n">FTE 2027</th><th class="n">k EUR</th>${room !== null ? '<th class="n">Cum. FTE</th><th>Team line</th>' : ""}<th>Global</th><th>Global rank</th></tr>${rows}</table></div></div>`;
+  }
+  $("groups").innerHTML = html;
+}
+
+/* ---------------- events ---------------- */
+async function readFile(f) { return await readXlsx(await f.arrayBuffer()); }
+async function onCap(files) { try { parseCapWorkbook(await readFile(files[0]), files[0].name); } catch (e) { alert(e.message); } }
+async function onReq(files) {
+  const msgs = [];
+  for (const f of files) {
+    try { REQ = REQ.filter(q => q.file !== f.name); const r = parseReqWorkbook(await readFile(f), f.name); msgs.push(`<span>${esc(f.name)}: ${r.added} requests${r.skipped ? `, example row skipped` : ""}</span>`); }
+    catch (e) { msgs.push(`<span class="warn">${esc(e.message)}</span>`); }
+  }
+  const filesLoaded = [...new Set(REQ.map(q => q.file))];
+  $("reqInfo").innerHTML = `${REQ.length} requests from ${filesLoaded.length} file(s). ` + msgs.join(" ");
+  render();
+}
+function wireDrop(zoneId, inputId, handler) {
+  const z = $(zoneId), inp = $(inputId);
+  z.addEventListener("dragover", e => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", e => { e.preventDefault(); z.classList.remove("over"); handler([...e.dataTransfer.files]); });
+  inp.addEventListener("change", e => { handler([...e.target.files]); e.target.value = ""; });
+}
+wireDrop("dropCap", "fCap", onCap);
+wireDrop("dropReq", "fReq", onReq);
+$("bBaseline").onclick = () => loadCapRows(BASELINE.map(r => ({...r})), "Built-in Plan Cost Center 2027 (file of 10 Nov 2026)");
+$("bClearReq").onclick = () => { REQ = []; OVR = {}; $("reqInfo").textContent = "No request form loaded."; render(); };
+["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt"].forEach(id => $(id).addEventListener("input", render));
+$("bExportCsv").onclick = () => {
+  const R = window._last; if (!R) return;
+  const head = ["Status", "Rank", "Request", "Site", "Line", "CTO/ETO", "Function", "FTE", "k EUR", "Benefit k EUR", "Segment", "Cost centre", "Team", "Remaining h", "Benefit size", "Effort size", "Priority", "Fit", "Risk", "Cum FTE", "Owner", "Source file", "Row"];
+  const rows = [...R.b1, ...R.ranked, ...R.reqs.filter(q => q.status === "excl")].map(q => [q.status, q.rank || "", q.name, q.site, q.bucket, q.mode, FN_SHORT[q.fnA] || "", q.fte, Math.round(q.eur / 1000), q.benefit, q.seg, q.cc, teamName(q.cc), Math.round(q.effH), q.bSize, q.eSize, "P" + q.pc, q.fit, q.risk, q.cum || "", q.owner, q.file, q.row]);
+  const summary = [["Capacity FTE", R.capFte.toFixed(1)], ["Available FTE", R.avail.toFixed(1)], ["Line 0 FTE", R.line0.toFixed(1)], ["Protected FTE", R.prot.toFixed(1)], ["Room FTE", R.room.toFixed(1)], ["Above FTE", R.above.toFixed(1)], ["Below FTE", R.below.toFixed(1)], []];
+  const csv = [...summary, head, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
+  download(new Blob(["﻿" + csv], {type: "text/csv"}), "Engineering_2027_waterline.csv");
+};
+$("bSave").onclick = () => {
+  const settings = {}; ["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sGroup"].forEach(id => settings[id] = $(id).value);
+  download(new Blob([JSON.stringify({CAP, capSource, REQ, OVR, settings}, null, 1)], {type: "application/json"}), "Engineering_2027_waterline_scenario.json");
+};
+$("fScenario").onchange = async e => {
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    REQ = d.REQ || []; OVR = d.OVR || {};
+    loadCapRows(d.CAP || [], d.capSource || "scenario");
+    for (const [k, v] of Object.entries(d.settings || {})) if ($(k)) $(k).value = v;
+    $("reqInfo").textContent = `${REQ.length} requests from the saved scenario.`;
+    render();
+  } catch (err) { alert("Could not read the scenario: " + err.message); }
+  e.target.value = "";
+};
+function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+render();
+</script></body></html>
