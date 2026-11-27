@@ -63,7 +63,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 <header>
   <div>
     <h1>Engineering 2027 waterline</h1>
-    <div class="sub">Capacity, order work and request demand in one view. Load the cost-centre plan and the request forms, then read where the line falls.</div>
+    <div class="sub">Capacity, order fulfilment and request demand in one view. Load the cost-centre plan and the request forms, then read where the line falls.</div>
   </div>
   <div class="row">
     <button class="btn ghost" id="bExportCsv">Export result (CSV)</button>
@@ -98,10 +98,10 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
     <div><label class="f">Perimeter (engineering function)</label>
       <select id="sFn"><option value="ALL">All engineering</option></select></div>
     <div><label class="f">Field and non-project reserve, % of capacity</label><input type="number" id="sReserve" value="5" step="1" min="0" max="50"></div>
-    <div><label class="f">Order volume 2027 vs plan, % (line 0)</label><input type="number" id="sVol" value="0" step="0.1"></div>
+    <div><label class="f">Order volume 2027 vs plan, % (order fulfilment)</label><input type="number" id="sVol" value="0" step="0.1"></div>
     <div><label class="f">Hours per FTE for requests: EU / IEH</label>
       <div class="row"><input type="number" id="sHEU" value="1500" style="width:48%"><input type="number" id="sHIEH" value="1650" style="width:48%"></div></div>
-    <div><label class="f">Sustaining (line 1) sized from</label>
+    <div><label class="f">PDAL sized from</label>
       <select id="sPdalSrc"><option value="plan">Plan PDAL, or bucket 1 requests if higher</option><option value="req">Bucket 1 requests only</option></select></div>
     <div><label class="f">Plan PDAL change for 2027, %</label><input type="number" id="sPdalChg" value="15" step="1"></div>
     <div><label class="f">Benefit bands, k EUR/yr: S | M | L | XL from</label>
@@ -111,7 +111,7 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
     <div><label class="f">Show requests</label>
       <select id="sShow"><option value="all">All</option><option value="above">Above the line</option><option value="below">Below the line</option><option value="prot">Protected</option></select></div>
   </div>
-  <p class="note">Line 0 (order fulfilment) is not requested on the form: it comes from the New Equipment and Service shares of the cost-centre plan, scaled by the order volume assumption. Plan PDAL includes range completion; keep "Plan PDAL" until all forms are back, then switch to requests only. Ranking uses T-shirt sizing: benefit size against remaining effort size gives a priority class P1 (XL benefit for S effort) to P5 (S benefit for XL effort). Inside a class: benefit per remaining hour, then strategic fit, then risk if not done.</p>
+  <p class="note">Order fulfilment is not requested on the form: it comes from the New Equipment and Service shares of the cost-centre plan, scaled by the order volume assumption. Plan PDAL includes range completion; keep "Plan PDAL" until all forms are back, then switch to requests only. Ranking uses T-shirt sizing: benefit size against remaining effort size gives a priority class P1 (XL benefit for S effort) to P5 (S benefit for XL effort). Inside a class: benefit per remaining hour, then strategic fit, then risk if not done.</p>
 </section>
 
 <section>
@@ -135,8 +135,8 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
   <h3>Capacity against demand (FTE)</h3>
   <div id="bars"></div>
   <div class="legend">
-    <span><i style="background:var(--navy)"></i>Line 0 order work</span>
-    <span><i style="background:var(--green)"></i>Line 1 sustaining and mandatory</span>
+    <span><i style="background:var(--navy)"></i>Order fulfilment</span>
+    <span><i style="background:var(--green)"></i>PDAL</span>
     <span><i style="background:var(--blue)"></i>Ranked, above the line</span>
     <span><i style="background:var(--or)"></i>Ranked, below the line</span>
   </div>
@@ -155,12 +155,12 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
     <div><label class="f">Group by</label>
       <select id="sGroup"><option value="seg">Business segment (R&amp;D scope)</option><option value="fn">Engineering function</option><option value="cc">Cost centre (team)</option></select></div>
     <div><label class="f">Include protected requests</label>
-      <select id="sGProt"><option value="no">No, ranked requests only</option><option value="yes">Yes, show line 1 and mandatory too</option></select></div>
+      <select id="sGProt"><option value="no">No, ranked requests only</option><option value="yes">Yes, show PDAL and mandatory too</option></select></div>
   </div>
   <h3>Benefit x remaining effort matrix (requests, FTE)</h3>
   <div id="matrix"></div>
   <div id="groups"></div>
-  <p class="note">Team waterline: capacity of the function or cost centre after reserve, minus its line 0 and its plan PDAL (or its bucket 1 requests if higher) and mandatory requests. Requests then fill the team room in priority order. "Global" is the status in the overall ranking of section 4. Requests are placed in a team by the cost centre on the form; without one, by discipline and resource type at function level.</p>
+  <p class="note">Team waterline: capacity of the function or cost centre after reserve, minus its order fulfilment and its plan PDAL (or its bucket 1 requests if higher) and mandatory requests. Requests then fill the team room in priority order. "Global" is the status in the overall ranking of section 4. Requests are placed in a team by the cost centre on the form; without one, by discipline and resource type at function level.</p>
 </section>
 
 <section>
@@ -420,8 +420,8 @@ function render() {
   const free = R.room - R.above;
   $("kpis").innerHTML =
     kpi(fmt(R.capFte, 0) + " FTE", `Capacity, ${fmt(R.capH, 0)} h, EUR ${fmt(R.capEur / 1e6, 2)}M; ${fmt(R.avail, 0)} FTE after ${fmt(R.reserve * 100, 0)}% reserve`, "navy") +
-    kpi(fmt(R.line0, 1) + " FTE", "Line 0 order work and service (protected)", "navy") +
-    kpi(fmt(R.prot, 1) + " FTE", R.usePlanPdal ? `Line 1 at plan PDAL (${fmt(R.planPdal, 0)} FTE, or bucket 1 requests if higher) plus mandatory requests` : `Line 1 and mandatory: ${R.b1.length} requests`, "green") +
+    kpi(fmt(R.line0, 1) + " FTE", "Order fulfilment, incl. service (protected)", "navy") +
+    kpi(fmt(R.prot, 1) + " FTE", R.usePlanPdal ? `PDAL at plan (${fmt(R.planPdal, 0)} FTE, or bucket 1 requests if higher) plus mandatory requests` : `PDAL and mandatory: ${R.b1.length} requests`, "green") +
     kpi(fmt(R.room, 1) + " FTE", "Room left for ranked requests (lines 2 to 4)", R.room < 0 ? "or" : "") +
     kpi(fmt(R.above, 1) + " FTE", `Above the line: ${R.ranked.filter(q => q.status === "above").length} requests, EUR ${fmt(R.aboveEur / 1e6, 2)}M`, "") +
     kpi(fmt(R.below, 1) + " FTE", `Below the line: ${R.ranked.filter(q => q.status === "below").length} requests, EUR ${fmt(R.belowEur / 1e6, 2)}M not funded`, "or") +
@@ -527,7 +527,7 @@ function renderGroups(R) {
         ${room !== null ? `<td class="n">${q.status === "prot" ? "" : fmt(cum, 1)}</td><td>${ts}</td>` : ""}<td>${tagS(q.status)}</td><td>${q.rank || ""}</td></tr>`;
     }).join("");
     const f = qs.reduce((a, q) => a + q.fte, 0);
-    const sub = room !== null ? ` | team capacity ${fmt(team.fte, 1)} FTE, line 0 ${fmt(team.line0, 1)}, room for ranked requests <b>${fmt(room, 1)} FTE</b>` : "";
+    const sub = room !== null ? ` | team capacity ${fmt(team.fte, 1)} FTE, order fulfilment ${fmt(team.line0, 1)}, room for ranked requests <b>${fmt(room, 1)} FTE</b>` : "";
     html += `<div class="grp"><h3>${head}</h3><div class="note" style="margin:0 0 4px">${qs.length} requests, ${fmt(f, 1)} FTE${sub}</div>
       <div class="scroll" style="max-height:none"><table><tr><th>#</th><th>Benefit x effort</th><th>Request</th><th>${by === "seg" ? "Team" : "Segment"}</th><th class="n">Benefit k EUR</th><th class="n">Rem. h</th><th class="n">FTE 2027</th><th class="n">k EUR</th>${room !== null ? '<th class="n">Cum. FTE</th><th>Team line</th>' : ""}<th>Global</th><th>Global rank</th></tr>${rows}</table></div></div>`;
   }
@@ -605,7 +605,7 @@ function svgLines(R, D) {
   const fund = b => reqB(b).filter(q => q.status === "above" || q.status === "prot");
   const ppdtd = tSum(R.cap, r => tRow(r, (r.pd + r.td)));
   const L0 = tAdd(D.of, D.sv);
-  const rows = [["0 Order fulfilment", L0, null, L0], ["1 Sustaining PDAL", D.planPdal, tSum(reqB(1), tReq), D.pdal],
+  const rows = [["0 Order fulfilment", L0, null, L0], ["1 PDAL", D.planPdal, tSum(reqB(1), tReq), D.pdal],
     ["2 Cost down DTC", null, tSum(reqB(2), tReq), tSum(fund(2), tReq)], ["3 PD + TD", ppdtd, tSum(reqB(3), tReq), tSum(fund(3), tReq)],
     ["4 Range completion", null, tSum(reqB(4), tReq), tSum(fund(4), tReq)]];
   const ser = [["Plan 2027", "#9DC3E6"], ["Requested", "#FF9900"], ["Funded", "#669900"]];
@@ -691,7 +691,7 @@ $("bExportCsv").onclick = () => {
   const R = window._last; if (!R) return;
   const head = ["Status", "Rank", "Request", "Site", "Line", "CTO/ETO", "Function", "FTE", "k EUR", "Benefit k EUR", "Segment", "Cost centre", "Team", "Remaining h", "Benefit size", "Effort size", "Priority", "Fit", "Risk", "Cum FTE", "Owner", "Source file", "Row"];
   const rows = [...R.b1, ...R.ranked, ...R.reqs.filter(q => q.status === "excl")].map(q => [q.status, q.rank || "", q.name, q.site, q.bucket, q.mode, FN_SHORT[q.fnA] || "", q.fte, Math.round(q.eur / 1000), q.benefit, q.seg, q.cc, teamName(q.cc), Math.round(q.effH), q.bSize, q.eSize, "P" + q.pc, q.fit, q.risk, q.cum || "", q.owner, q.file, q.row]);
-  const summary = [["Capacity FTE", R.capFte.toFixed(1)], ["Available FTE", R.avail.toFixed(1)], ["Line 0 FTE", R.line0.toFixed(1)], ["Protected FTE", R.prot.toFixed(1)], ["Room FTE", R.room.toFixed(1)], ["Above FTE", R.above.toFixed(1)], ["Below FTE", R.below.toFixed(1)], []];
+  const summary = [["Capacity FTE", R.capFte.toFixed(1)], ["Available FTE", R.avail.toFixed(1)], ["Order fulfilment FTE", R.line0.toFixed(1)], ["PDAL and mandatory FTE", R.prot.toFixed(1)], ["Room FTE", R.room.toFixed(1)], ["Above FTE", R.above.toFixed(1)], ["Below FTE", R.below.toFixed(1)], []];
   const csv = [...summary, head, ...rows].map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
   download(new Blob(["﻿" + csv], {type: "text/csv"}), "Engineering_2027_waterline.csv");
 };
