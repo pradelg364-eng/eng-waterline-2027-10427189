@@ -79,6 +79,15 @@ th .info{border-color:#fff;color:#fff;background:transparent}th .info:hover{back
 #gloss dd code{background:var(--panel);padding:1px 4px;border-radius:3px;font-size:12px}
 .banner{border-left:5px solid var(--or);background:#FFF1EA;padding:9px 12px;border-radius:4px;font-size:12.5px;margin:0 0 10px}
 .banner.ok{border-color:var(--green);background:#F4F9EC}
+.advlog{border:1px solid var(--line);border-radius:6px;background:#FCFCFC;padding:10px 12px;max-height:460px;overflow:auto;font-size:13px}
+.advlog .msg{margin:0 0 10px;padding:9px 11px;border-radius:6px;line-height:1.5}
+.advlog .msg:last-child{margin-bottom:0}
+.advlog .you{background:var(--navy);color:#fff;margin-left:22%;font-weight:bold}
+.advlog .bot{background:#fff;border:1px solid var(--line);border-left:4px solid var(--blue2)}
+.advlog .bot table{margin:6px 0}
+.advlog .bot th{font-size:11.5px;padding:4px 6px}
+.advlog .bot td{font-size:11.5px}
+.advlog .sys{background:var(--panel);color:var(--muted);font-size:12px}
 .banner b{color:var(--or)}.banner.ok b{color:var(--green)}
 </style>
 </head>
@@ -230,6 +239,17 @@ th .info{border-color:#fff;color:#fff;background:transparent}th .info:hover{back
   <h3 style="margin-top:14px">What the solver would change</h3>
   <div id="valSolve"></div>
   <p class="note" id="valNote"></p>
+</section>
+
+<section>
+  <h2>8. Ask the portfolio<span class="info" data-h="advisor" tabindex="0" role="button" aria-label="What is this?">i</span></h2>
+  <p class="note" style="margin-top:0">A decision engine with a chat box on the front. It runs inside this page: no model, no key, no request leaves your browser, and every figure it gives is computed live from the data loaded in section 1. It answers a fixed set of questions properly and says so when it cannot.</p>
+  <div id="advLog" class="advlog"></div>
+  <div class="row" style="margin-top:8px">
+    <input type="text" id="advIn" placeholder="Where should I reallocate? How do I free 20 FTE? Which bucket should give?" style="flex:1;min-width:260px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;font-size:13px">
+    <button class="btn" id="advGo">Ask</button><button class="btn ghost" id="advClr">Clear</button>
+  </div>
+  <div id="advChips" style="margin-top:8px"></div>
 </section>
 
 <section>
@@ -1227,6 +1247,7 @@ const HELP = {
   /* ---- 7 ---- */
   fnTable: {t: "Capacity by function", b: "The plan activity mix per function against the demand pointed at it. Lines with no activity split in the plan show as no split, which is itself a finding: six cost centres carrying 30 FTE have a plan with every share at zero."},
   teamWl: {t: "Team water line", b: "The same calculation as the global line, restricted to one function. The sum of the team rooms is not the global room, because a project can only be done where its people are: slack in one function does not pay for a shortage in another.", f: "team room = team capacity x (1 - reserve) - team line 0 - team PDAL"},
+  advisor: {t: "Ask the portfolio", b: "A rule engine, not a language model. It reads the data loaded in this page and computes the answer to a fixed set of portfolio questions: where the line stands, where to reallocate, how to free a given number of FTE, which bucket or segment should give, what the exact solver would change, what a hire buys and what the data cannot support. No key, no model, nothing leaves the browser. It will tell you when a question is outside what it can compute rather than guess."},
   planSplit: {t: "Plan activity split", b: "The New Equipment, PDAL, PD, TD, Service and Others shares typed into the cost-centre plan. They are constants, not formulas, and they reproduce the 2026 booking pattern almost exactly: see the caveat in section 3."}
 };
 function hIcon(k) { return `<span class="info" data-h="${k}" tabindex="0" role="button" aria-label="What is this?">i</span>`; }
@@ -1271,6 +1292,283 @@ function openGlossary() {
     return `<dt>${esc(h.t)}</dt><dd>${esc(h.b)}${h.f ? ` <code>${esc(h.f)}</code>` : ""}${h.s ? `<div class="note" style="margin:2px 0 0">Source: ${esc(h.s)}</div>` : ""}</dd>`;
   }).join("") + "</dl>").join("");
   g.style.display = "block";
+}
+
+/* ================= portfolio advisor ==========================================
+   A decision engine with a chat front end. It runs entirely in this page: no API
+   key, no model, no request leaves the browser. Every answer is computed from the
+   data loaded above, so it can be checked line by line against the tables, and it
+   says plainly when the data cannot answer the question. Where an answer implies
+   a change to an assumption, it offers the button that makes it.               */
+const ADV_NUM = t => { const m = String(t).match(/-?\d+(?:[.,]\d+)?/g); return m ? m.map(x => parseFloat(x.replace(",", "."))) : []; };
+function advCtx() {
+  const R = window._last;
+  if (!R || !R.cap || !R.cap.length) return null;
+  const D = macroData(R);
+  const chg = num($("sPdalChg").value) / 100, res = num($("sReserve").value) / 100, vol = num($("sVol").value) / 100;
+  const fns = [...new Set(R.cap.map(r => r.fn))];
+  const live = R.reqs.filter(q => q.status !== "excl");
+  const byFn = fns.map(f => {
+    const t = R.teamRoom(r => r.fn === f);
+    const room = t.avail - t.line0 - t.pdal;
+    const ask = live.reduce((a, q) => a + q.fte * fnShare(q, f), 0);
+    const prot = live.filter(q => q.status === "prot").reduce((a, q) => a + q.fte * fnShare(q, f), 0);
+    return {fn: f, s: FN_SHORT[f] || f, cap: t.fte, room, ask: ask - prot, gap: room - (ask - prot)};
+  }).sort((a, b) => a.gap - b.gap);
+  return {R, D, chg, res, vol, fns, live, byFn};
+}
+const ADV_T = {
+  tbl: rows => `<table style="font-size:12px;margin:6px 0">${rows.map((r, i) => `<tr>${r.map(c =>
+      `<t${i ? "d" : "h"}${/^-?[\d.,%()\s]+$/.test(String(c)) ? ' class="n"' : ""}>${c}</t${i ? "d" : "h"}>`).join("")}</tr>`).join("")}</table>`,
+  act: (id, v, lab) => `<button class="btn ghost advact" data-id="${id}" data-v="${v}" style="margin:3px 4px 0 0">${esc(lab)}</button>`
+};
+const ADV = [
+{ k: "state", q: ["where do we stand", "what fits", "summary", "overview", "state of the portfolio", "how much room"],
+  w: /\b(where do we stand|how do we stand|what fits|does it fit|summar|overview|situation|state of|headline|how much room|room left|big picture)\b/i,
+  f: c => { const {R, D} = c, over = R.room > 0 ? (R.above + R.below) / R.room : 0;
+    return `<b>The 2027 line, as the page stands.</b>` + ADV_T.tbl([
+      ["Step", "FTE", "k hours", "EUR M"],
+      ["Capacity", fmt(D.cap.fte, 0), fmt(D.cap.h / 1000, 0), fmt(D.cap.eur / 1e6, 2)],
+      ["Protected: reserve, order fulfilment, service, PDAL, mandatory", fmt(D.cap.fte - D.room.fte, 1), fmt((D.cap.h - D.room.h) / 1000, 0), fmt((D.cap.eur - D.room.eur) / 1e6, 2)],
+      ["Room for the ranked part", fmt(D.room.fte, 1), fmt(D.room.h / 1000, 0), fmt(D.room.eur / 1e6, 2)],
+      ["Funded by the ranking", fmt(D.above.fte, 1), fmt(D.above.h / 1000, 0), fmt(D.above.eur / 1e6, 2)],
+      ["Below the line", fmt(D.below.fte, 1), fmt(D.below.h / 1000, 0), fmt(D.below.eur / 1e6, 2)]])
+    + `The ranked portfolio asks for <b>${fmt(R.above + R.below, 1)} FTE</b> against <b>${fmt(R.room, 1)} FTE</b> of room, which is ${fmt(over, 1)} times what fits. `
+    + `${R.ranked.filter(q => q.status === "above").length} of ${R.ranked.length} requests are funded. `
+    + `The protected part is ${fmt(100 * (D.cap.fte - D.room.fte) / (D.cap.fte || 1), 0)} per cent of capacity, which is why prioritisation can only move the remaining ${fmt(100 * D.room.fte / (D.cap.fte || 1), 0)} per cent.`; } },
+
+{ k: "realloc", q: ["where should I reallocate", "which function has slack", "can I move work between teams", "who is over-asked"],
+  w: /\b(realloc|redistribut|rebalanc|move|transfer|shift|slack|spare|over.?ask|between (teams|functions)|which (team|function))/i,
+  f: c => { const {byFn, live, R} = c;
+    const short = byFn.filter(x => x.gap < -0.5), slack = byFn.filter(x => x.gap > 0.5);
+    let h = `<b>Room against demand, function by function.</b> The sum of these rooms is not the global room: a project can only be done where its people are.`
+      + ADV_T.tbl([["Function", "Capacity FTE", "Room FTE", "Ranked ask FTE", "Gap"],
+        ...byFn.map(x => [x.s, fmt(x.cap, 0), fmt(x.room, 1), fmt(x.ask, 1),
+          (x.gap < 0 ? `<b style="color:#E64B00">${fmt(x.gap, 1)}</b>` : `<b style="color:#669900">+${fmt(x.gap, 1)}</b>`)])]);
+    if (!short.length) h += `No function is over-asked on the current split, so there is nothing to reallocate: the constraint is global, not local.`;
+    else {
+      h += `<b>${short.map(x => x.s).join(" and ")}</b> ${short.length > 1 ? "are" : "is"} short by ${fmt(-short.reduce((a, x) => a + x.gap, 0), 1)} FTE. `;
+      h += slack.length ? `<b>${slack.map(x => `${x.s} has ${fmt(x.gap, 1)} FTE of slack`).join(", ")}</b>. ` : `No function has slack, so there is nowhere to move it. `;
+      // how much of the short function's ask could genuinely move
+      const movable = short.reduce((a, x) => a + live.filter(q => q.status !== "prot")
+        .reduce((s, q) => s + q.fte * q.split.w.filter(y => y.fn !== x.fn).reduce((t, y) => t + y.share, 0) * (fnShare(q, x.fn) > 0 ? 1 : 0), 0), 0);
+      const decPct = R.splitCov.fte ? 100 * R.splitCov.decFte / R.splitCov.fte : 0;
+      h += decPct < 99.5
+        ? `<span class="warn">This answer is only as good as the discipline split, and ${fmt(100 - decPct, 0)} per cent of requested FTE has none.</span> `
+          + `A register that names one discipline per project parks the whole of every platform programme in one function, which both invents a shortage there and hides the demand everywhere else. Get the Split % columns back before acting on the gaps above.`
+        : `Of the ask sitting in the short function, ${fmt(movable, 1)} FTE is declared as another discipline on projects it shares, so that part is already counted where it belongs. What is left is a real capability gap, not an allocation error: it moves by hiring, by externals, or by sending work to the India hub, not by reassigning it between European teams.`;
+    }
+    return h; } },
+
+{ k: "free", q: ["how do I free 20 FTE", "I need 10 more FTE", "how can I create room"],
+  w: /\b(free|release|create|find|need|get)\b.*\b(fte|room|capacity|headcount)\b|\bhow (do|can) i (free|get|find)\b/i,
+  f: c => { const {R, chg, res, vol} = c, n = ADV_NUM(c.text)[0];
+    const planPdalRaw = R.cap.reduce((a, r) => a + r.fte * r.pdal, 0);
+    const of = R.cap.reduce((a, r) => a + r.fte * (r.ne + r.sv), 0);
+    const levers = [
+      {n: "One point off the PDAL change", y: planPdalRaw / 100, how: "Assumption in section 2. The whole PDAL line is the plan times this factor.", id: "sPdalChg", to: Math.max(0, num($("sPdalChg").value) - 1)},
+      {n: "One point off the reserve", y: R.capFte / 100, how: "Only defensible if field and non-project time really falls.", id: "sReserve", to: Math.max(0, num($("sReserve").value) - 1)},
+      {n: "One point off order volume", y: of / 100, how: "Not a lever you control: it is the order book.", id: "sVol", to: num($("sVol").value) - 1},
+      {n: "PDAL back to the plan, change at 0", y: planPdalRaw * chg, how: "Says next year's PDAL equals the plan. It is the single biggest number on the page.", id: "sPdalChg", to: 0},
+      {n: "Externals in the plan, the flex", y: R.extFte, how: "Already inside capacity. Cutting them removes capacity, it does not create room; raising them costs money but is the fastest capacity.", id: "", to: ""}
+    ];
+    let h = `<b>What each lever yields, in FTE of room.</b>` + ADV_T.tbl([["Lever", "FTE", "What it means"],
+      ...levers.map(l => [l.n, fmt(l.y, 1), l.how])]);
+    if (n && n > 0) {
+      const pts = levers[0].y > 0 ? n / levers[0].y : 0;
+      h += `<b>To free ${fmt(n, 1)} FTE</b> you need ${fmt(pts, 1)} points off the PDAL change, taking it from ${fmt(num($("sPdalChg").value), 0)} to ${fmt(num($("sPdalChg").value) - pts, 1)} per cent`;
+      const needRes = levers[1].y > 0 ? n / levers[1].y : 0;
+      h += `, or ${fmt(needRes, 1)} points off the reserve, or any mix of the two. `
+        + `In requests that is about ${fmt(n / Math.max(0.1, (R.above + R.below) / Math.max(1, R.ranked.length)), 0)} more projects at the average size of the ranked portfolio. `;
+      if (pts > 0 && num($("sPdalChg").value) - pts >= -50) h += ADV_T.act("sPdalChg", fmt(num($("sPdalChg").value) - pts, 1), `Set PDAL change to ${fmt(num($("sPdalChg").value) - pts, 1)}%`);
+    } else h += `Tell me how many FTE you need and I will say what each lever has to do. `;
+    h += `<div class="note">The honest answer is that none of these is free. The PDAL change is an assumption about deal-driven work, the reserve is field support, and the order volume is the order book. The only lever that adds capacity rather than re-labelling it is people.</div>`;
+    return h; } },
+
+{ k: "cut", q: ["what should I cut", "what is below the line", "what drops out"],
+  w: /\b(cut|drop|kill|stop|descope|below the line|not funded|deprioriti)\b/i,
+  f: c => { const {R} = c;
+    const below = R.ranked.filter(q => q.status === "below").sort((a, b) => b.fte - a.fte);
+    const above = R.ranked.filter(q => q.status === "above");
+    const worst = above.slice().sort((a, b) => b.pc - a.pc || b.fte - a.fte).slice(0, 5);
+    if (!below.length) return `Nothing is below the line: the whole ranked portfolio fits in ${fmt(R.room, 1)} FTE of room. There is nothing to cut.`;
+    return `<b>${below.length} requests, ${fmt(R.below, 1)} FTE and EUR ${fmt(R.belowEur / 1e6, 2)}M, are already below the line.</b> The ranking cut them, so the question is not what to cut but whether the cut is in the right place.`
+      + `<br><b>The five largest below the line</b>, where a descope would buy the most room back if they have to be done anyway:`
+      + ADV_T.tbl([["Request", "FTE", "Priority", "Rank"], ...below.slice(0, 5).map(q => [esc(q.name), fmt(q.fte, 1), "P" + q.pc, q.rank])])
+      + `<b>The weakest five that are funded</b>, which is where to look if something below the line has to come up:`
+      + ADV_T.tbl([["Request", "FTE", "Priority", "Rank"], ...worst.map(q => [esc(q.name), fmt(q.fte, 1), "P" + q.pc, q.rank])])
+      + `<div class="note">Use Force above or Exclude in section 5 to test a swap: the line, the totals and every chart follow immediately, and the overrides are saved with the scenario.</div>`; } },
+
+{ k: "bucket", q: ["which bucket should give", "how is demand split by bucket", "reallocate between buckets"],
+  w: /\b(bucket|line [0-4]\b|cost down|range completion|dtc)\b/i,
+  f: c => { const {R, live} = c;
+    const names = {1: "1 Sustaining and PDAL", 2: "2 Cost down and DTC", 3: "3 PD and TD, new products", 4: "4 Range completion and options", 0: "No bucket on the form"};
+    const bs = [...new Set(live.map(q => q.bucket))].sort();
+    const rows = bs.map(b => { const qs = live.filter(q => q.bucket === b);
+      const a = qs.filter(q => q.status === "above"), bl = qs.filter(q => q.status === "below"), pr = qs.filter(q => q.status === "prot");
+      const f = arr => arr.reduce((s, q) => s + q.fte, 0), v = arr => arr.reduce((s, q) => s + q.val, 0);
+      return {b, n: qs.length, ask: f(qs), fund: f(a) + f(pr), cut: f(bl), val: v(qs), dens: f(qs) > 0 ? v(qs) / f(qs) : 0};
+    }).sort((x, y) => y.dens - x.dens);
+    const best = rows[0], worst = rows[rows.length - 1];
+    return `<b>Demand and declared value by bucket.</b> Value is the benefit band midpoint, which is a size, not a business case.`
+      + ADV_T.tbl([["Bucket", "Requests", "Asked FTE", "Funded or protected", "Below the line", "Value k EUR", "Value per FTE"],
+        ...rows.map(r => [esc(names[r.b] || r.b), r.n, fmt(r.ask, 1), fmt(r.fund, 1), fmt(r.cut, 1), fmt(r.val, 0), fmt(r.dens, 0)])])
+      + `On declared value per FTE, <b>${esc(names[best.b] || best.b)}</b> is the densest at ${fmt(best.dens, 0)} k EUR per FTE and <b>${esc(names[worst.b] || worst.b)}</b> the thinnest at ${fmt(worst.dens, 0)}. `
+      + `So the bucket to challenge first is ${esc(names[worst.b] || worst.b)}. `
+      + `<span class="warn">Read that with the caveat it deserves:</span> ${fmt(100 * live.filter(q => !q.bScored).reduce((a, q) => a + q.fte, 0) / Math.max(0.01, live.reduce((a, q) => a + q.fte, 0)), 0)} per cent of requested FTE carries no scored benefit at all and falls to the S midpoint by default, which pushes any bucket full of unscored work to the bottom whether it belongs there or not. Bucket 1 is also protected by construction, so it does not compete.`; } },
+
+{ k: "segment", q: ["which segment is over-asked", "by business segment", "who asks for the most"],
+  w: /\b(segment|b&b|sensitive|digital|eol|packaging|business line)\b/i,
+  f: c => { const {live} = c;
+    const segs = [...new Set(live.map(q => q.seg || "not given"))];
+    const rows = segs.map(sg => { const qs = live.filter(q => (q.seg || "not given") === sg);
+      const f = k => qs.filter(q => q.status === k).reduce((s, q) => s + q.fte, 0);
+      return {sg, n: qs.length, ask: qs.reduce((s, q) => s + q.fte, 0), prot: f("prot"), above: f("above"), below: f("below")};
+    }).sort((a, b) => b.ask - a.ask);
+    const tot = rows.reduce((a, r) => a + r.ask, 0) || 1;
+    return `<b>The ask by business segment, and how much of it survives the line.</b>`
+      + ADV_T.tbl([["Segment", "Requests", "Asked FTE", "Share of the ask", "Protected", "Funded", "Below the line", "Hit rate"],
+        ...rows.map(r => [esc(r.sg), r.n, fmt(r.ask, 1), fmt(100 * r.ask / tot, 0) + "%", fmt(r.prot, 1), fmt(r.above, 1), fmt(r.below, 1),
+          fmt(100 * (r.above + r.prot) / Math.max(0.01, r.ask), 0) + "%"])])
+      + `${esc(rows[0].sg)} carries ${fmt(100 * rows[0].ask / tot, 0)} per cent of the ask. The hit rate is the share of each segment's ask that is funded or protected, and it is the number a segment owner will argue about, so bring the assumptions in section 2 to that conversation rather than the list.`; } },
+
+{ k: "solver", q: ["what would the solver change", "maximise value", "best set that fits"],
+  w: /\b(solver|optimi[sz]|maximi[sz]|best set|most value|knapsack)\b/i,
+  f: c => { const {R} = c; let S;
+    try { S = solveValue(R); } catch (e) { return `The solver could not run: ${esc(e.message)}`; }
+    const d = S.valBest - S.valNow;
+    return `<b>The exact best set that fits the room, against the ranked set.</b> A 0/1 knapsack on a 0.05 FTE grid, so this is an optimum and not a heuristic.`
+      + ADV_T.tbl([["", "Requests", "FTE", "Declared value k EUR"],
+        ["Ranked set, as the T-shirt order funds it", S.now.length, fmt(S.fteNow, 1), fmt(S.valNow, 0)],
+        ["Best set the room allows", S.chosen.length, fmt(S.fteBest, 1), fmt(S.valBest, 0)]])
+      + (d > 1 ? `Re-picking the same room on declared value alone would add <b>${fmt(d, 0)} k EUR</b>, about ${fmt(100 * d / Math.max(1, S.valNow), 0)} per cent, by taking in ${S.adds.length} request${S.adds.length === 1 ? "" : "s"} and dropping ${S.drops.length}. `
+        : `The ranked set is already within ${fmt(Math.abs(d), 0)} k EUR of the optimum, so the T-shirt order is not costing you value here. `)
+      + (S.adds.length ? `<br><b>It would add:</b> ${S.adds.slice(0, 6).map(q => esc(q.name) + " (" + fmt(q.fte, 1) + " FTE)").join(", ")}${S.adds.length > 6 ? ", and " + (S.adds.length - 6) + " more" : ""}.` : "")
+      + (S.drops.length ? `<br><b>It would drop:</b> ${S.drops.slice(0, 6).map(q => esc(q.name) + " (" + fmt(q.fte, 1) + " FTE)").join(", ")}${S.drops.length > 6 ? ", and " + (S.drops.length - 6) + " more" : ""}.` : "")
+      + `<div class="note">Do not hand this to a steering committee as the answer. It maximises band midpoints, so it is only as good as the benefit scoring, it ignores strategic fit, risk, sequencing and the fact that a platform programme cannot be half done. Use it to see what the ranking costs, then argue about the difference.</div>`; } },
+
+{ k: "pdal", q: ["what does a PDAL cut buy", "why is PDAL so big", "explain the PDAL assumption"],
+  w: /\b(pdal)\b/i,
+  f: c => { const {R, D, chg} = c;
+    const raw = R.cap.reduce((a, r) => a + r.fte * r.pdal, 0);
+    const rows = [0, 5, 10, 15, 20].map(p => ({p, freed: Math.max(0, raw * (chg - (-p / 100 + chg) + 0)) }));
+    return `<b>PDAL is the biggest single number on this page.</b> The plan books ${fmt(raw, 1)} FTE of it, EUR ${fmt(R.cap.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.pdal, 0) / 1e6, 2)}M. `
+      + `At the current ${fmt(chg * 100, 0)} per cent change the model charges ${fmt(D.pdal.fte, 1)} FTE, EUR ${fmt(D.pdal.eur / 1e6, 2)}M, which is ${fmt(100 * D.pdal.fte / Math.max(1, R.capFte), 0)} per cent of all capacity and ${fmt(D.pdal.fte / Math.max(0.1, R.room.fte || D.room.fte), 1)} times the room left for everything that is ranked.`
+      + ADV_T.tbl([["If the PDAL change were", "PDAL charged FTE", "Room becomes FTE", "Extra room"],
+        ...[-10, -5, 0, 5, 10, 15, 20, 25].map(p => { const charged = raw * (1 + p / 100);
+          const room = R.room + (D.pdal.fte - charged);
+          return [fmt(p, 0) + "%" + (Math.abs(p - chg * 100) < 0.01 ? " (set now)" : ""), fmt(charged, 1), fmt(room, 1), fmt(room - R.room, 1)]; })])
+      + `Each point is worth ${fmt(raw / 100, 1)} FTE of room. `
+      + ADV_T.act("sPdalChg", "0", "Set the change to 0%") + ADV_T.act("sPdalChg", "5", "Set it to 5%") + ADV_T.act("sPdalChg", String(fmt(chg * 100, 0)), "Back to " + fmt(chg * 100, 0) + "%")
+      + `<div class="note">Two cautions. The plan's PDAL share is a typed constant per cost centre, not a bottom-up estimate, and six cost centres carrying 30 FTE have every share at zero, so the base itself is soft. And PDAL is deal-driven: cutting the assumption does not cut the work, it only moves where the overrun shows up.</div>`; } },
+
+{ k: "data", q: ["what is missing in the data", "can I trust this", "data quality"],
+  w: /\b(missing|trust|quality|gap|incomplete|reliab|confiden|caveat|weakness)\b/i,
+  f: c => { const {R, live} = c, SC = R.splitCov;
+    const tot = live.reduce((a, q) => a + q.fte, 0) || 1;
+    const unsc = live.filter(q => !q.bScored);
+    const noBucket = live.filter(q => !q.bucket), noFte = live.filter(q => !q.fte && !q.remh), noSeg = live.filter(q => !q.seg);
+    const zero = R.cap.filter(r => r.fte > 0 && !r.ne && !r.pd && !r.td && !r.pdal && !r.sv && !r.ot);
+    const noCc = live.filter(q => !q.cc);
+    const rows = [
+      ["No declared discipline split", fmt(SC.fte - SC.decFte, 1) + " FTE", "Section 7 cannot be read at function level. Fix with the Split % columns on form v4."],
+      ["No scored benefit", fmt(unsc.reduce((a, q) => a + q.fte, 0), 1) + " FTE in " + unsc.length + " requests", "Valued at the S midpoint by default, which flatters nothing and penalises undocumented work. The value ranking in 6b rests on this."],
+      ["Cost centres with no activity split in the plan", zero.reduce((a, r) => a + r.fte, 0) + " FTE in " + zero.length + " lines", "Their capacity counts but carries no PDAL, PD or order fulfilment, so the plan says those teams do nothing."],
+      ["No cost centre on the form", fmt(noCc.reduce((a, q) => a + q.fte, 0), 1) + " FTE in " + noCc.length + " requests", "They reach a function through the discipline only. Four sites have no cost centre anywhere in the plan."],
+      ["No bucket", noBucket.length + " requests", "They cannot be ranked or protected correctly."],
+      ["No effort at all", noFte.length + " requests", "They take no room, so they are invisible to the line."],
+      ["No business segment", noSeg.length + " requests", "They fall out of the segment lists in section 6."]
+    ].filter(r => !/^0 /.test(r[1]) && !/^0\.0 /.test(r[1]));
+    return `<b>What would make me doubt a number on this page.</b>`
+      + ADV_T.tbl([["Gap", "Size", "What it breaks"], ...rows])
+      + `<b>What I would still defend:</b> capacity, the five-line structure, the room, and the fact that the ranked portfolio asks for more than fits. Those rest on the cost-centre plan and on arithmetic. `
+      + `<b>What I would not defend in a meeting:</b> anything per function, anything per euro of benefit, and any statement about which project is better than which, because the benefit column is empty in the source register.`; } },
+
+{ k: "hire", q: ["what would 10 more people buy", "should I hire", "what do externals buy"],
+  w: /\b(hire|hiring|recruit|more people|headcount|external|add (people|fte)|india|ieh|offshore)\b/i,
+  f: c => { const {R, live, byFn} = c, n = ADV_NUM(c.text)[0] || 10;
+    const below = R.ranked.filter(q => q.status === "below").sort((a, b) => a.rank - b.rank);
+    let acc = 0, taken = [];
+    below.forEach(q => { if (acc + q.fte <= n) { acc += q.fte; taken.push(q); } });
+    const eurEU = R.cap.filter(r => !/india/i.test(r.fn)).reduce((a, r) => a + r.fte * r.hpf * r.rate, 0) / Math.max(1, R.cap.filter(r => !/india/i.test(r.fn)).reduce((a, r) => a + r.fte, 0));
+    const eurIN = R.cap.filter(r => /india/i.test(r.fn)).reduce((a, r) => a + r.fte * r.hpf * r.rate, 0) / Math.max(1, R.cap.filter(r => /india/i.test(r.fn)).reduce((a, r) => a + r.fte, 0));
+    return `<b>${fmt(n, 0)} more FTE would fund the next ${taken.length} request${taken.length === 1 ? "" : "s"} below the line</b>, ${fmt(acc, 1)} FTE of work: `
+      + (taken.length ? taken.slice(0, 8).map(q => esc(q.name)).join(", ") + (taken.length > 8 ? `, and ${taken.length - 8} more` : "") + ". " : "nothing, because the next request below the line is larger than that. ")
+      + `At the plan's own rates that costs about EUR ${fmt(n * eurEU / 1e6, 2)}M in Europe or EUR ${fmt(n * eurIN / 1e6, 2)}M at the India hub, a factor of ${fmt(eurEU / Math.max(1, eurIN), 1)}. `
+      + `<br><b>Where it would have to land.</b> ${byFn.filter(x => x.gap < -0.5).length
+        ? byFn.filter(x => x.gap < -0.5).map(x => `${x.s} is short ${fmt(-x.gap, 1)} FTE`).join(", ") + ". Those are the functions the demand actually points at."
+        : "No single function is short on the current split, so a hire would be a general capacity decision rather than a gap to plug."} `
+      + `<div class="note">Externals already in the plan are ${fmt(R.extFte, 0)} FTE and are the fastest lever, with the co-employment exposure that comes with them. The India hub is the cheapest, and the constraint there is the capability ramp, not the headcount.</div>`; } },
+
+{ k: "whatif", q: ["what if order volume rises 10", "sensitivity", "what if the reserve were 3"],
+  w: /\bwhat if\b|\bsensitiv|\bscenario\b|\bsuppose\b/i,
+  f: c => { const {R, D} = c, ns = ADV_NUM(c.text), t = String(c.text).toLowerCase();
+    const raw = R.cap.reduce((a, r) => a + r.fte * r.pdal, 0), of = R.cap.reduce((a, r) => a + r.fte * (r.ne + r.sv), 0);
+    const which = /pdal/.test(t) ? "sPdalChg" : /reserve|field/.test(t) ? "sReserve" : /volume|order/.test(t) ? "sVol" : "";
+    let h = `<b>What one point of each assumption is worth, in FTE of room.</b>`
+      + ADV_T.tbl([["Assumption", "Set now", "One point is worth"],
+        ["PDAL change", fmt(num($("sPdalChg").value), 0) + "%", fmt(raw / 100, 2) + " FTE"],
+        ["Reserve", fmt(num($("sReserve").value), 0) + "%", fmt(R.capFte / 100, 2) + " FTE"],
+        ["Order volume", fmt(num($("sVol").value), 1) + "%", fmt(of / 100, 2) + " FTE"]]);
+    if (which && ns.length) h += `You asked about ${which === "sPdalChg" ? "the PDAL change" : which === "sReserve" ? "the reserve" : "order volume"} at ${fmt(ns[ns.length - 1], 1)}. ` + ADV_T.act(which, String(ns[ns.length - 1]), `Set it to ${fmt(ns[ns.length - 1], 1)}% and recompute`);
+    else h += `Name an assumption and a value, as in "what if PDAL were 5" or "what if the reserve were 3", and I will set it for you.`;
+    return h; } },
+
+{ k: "biggest", q: ["biggest projects", "top 10 by FTE", "what consumes the most"],
+  w: /\b(biggest|largest|top \d+|heaviest|most expensive|consume)\b/i,
+  f: c => { const {live} = c, n = Math.min(15, ADV_NUM(c.text)[0] || 10);
+    const rows = live.slice().sort((a, b) => b.fte - a.fte).slice(0, n);
+    const tot = live.reduce((a, q) => a + q.fte, 0) || 1;
+    return `<b>The ${rows.length} largest requests, ${fmt(100 * rows.reduce((a, q) => a + q.fte, 0) / tot, 0)} per cent of the whole ask.</b>`
+      + ADV_T.tbl([["Request", "Site", "Bucket", "FTE", "k EUR", "Priority", "Status"],
+        ...rows.map(q => [esc(q.name), esc(q.site), q.bucket || "?", fmt(q.fte, 1), fmt(q.eur / 1000, 0), "P" + q.pc,
+          q.status === "above" ? "funded" : q.status === "prot" ? "protected" : "below the line"])])
+      + `The top ${Math.min(5, rows.length)} alone are ${fmt(rows.slice(0, 5).reduce((a, q) => a + q.fte, 0), 1)} FTE, ${fmt(100 * rows.slice(0, 5).reduce((a, q) => a + q.fte, 0) / tot, 0)} per cent of the ask. A portfolio this concentrated is decided by a handful of programme calls, not by the long tail.`; } }
+];
+function advise(text) {
+  const c = advCtx();
+  if (!c) return `Nothing is loaded yet. Press <b>Use the current data</b> in section 1 for both capacity and demand, or drop your own files, and ask me again.`;
+  c.text = text;
+  const t = String(text || "").trim();
+  if (!t) return "";
+  // A definition question is answered from the glossary, which is the same text as the markers.
+  const defn = /^(what is|what are|what does|define|explain|meaning of)\b/i.test(t);
+  if (defn) {
+    const nt = " " + t.toLowerCase().replace(/[^a-z0-9%]+/g, " ") + " ";
+    const ALIAS = {"water line": "room", "waterline": "room", "the line": "room", "room": "room", "reserve": "reserve",
+      "t shirt": "tshirt", "tshirt": "tshirt", "priority class": "pclass", "bucket": "line234", "pdal": "line1",
+      "order fulfilment": "line0", "split": "split", "discipline split": "split", "value": "value", "solver": "solver"};
+    let hit = null;
+    const al = Object.keys(ALIAS).sort((a, b) => b.length - a.length).find(a => nt.includes(" " + a + " ") || nt.includes(" " + a + "s "));
+    if (al && HELP[ALIAS[al]]) hit = [ALIAS[al], HELP[ALIAS[al]]];
+    if (!hit) { // score every entry on how much of its title the question contains
+      let best = 0;
+      Object.entries(HELP).forEach(([k, h]) => {
+        const ws = h.t.toLowerCase().replace(/[^a-z0-9%]+/g, " ").split(" ").filter(w => w.length > 3);
+        const sc = ws.filter(w => nt.includes(" " + w)).length / Math.max(1, ws.length);
+        if (sc > best && sc >= 0.5) { best = sc; hit = [k, h]; }
+      });
+    }
+    if (hit) { const h = hit[1];
+      return `<b>${esc(h.t)}.</b> ${esc(h.b)}${h.f ? `<div class="note" style="font-family:monospace">${esc(h.f)}</div>` : ""}${h.s ? `<div class="note">Source: ${esc(h.s)}</div>` : ""}`; }
+  }
+  const scored = ADV.map(a => ({a, s: a.w.test(t) ? 1 : 0})).filter(x => x.s);
+  if (!scored.length) return `I did not match that to anything I can compute. I am a rule engine over the data in this page, not a language model, so I answer a fixed set of questions well and everything else not at all. Try one of these:`
+    + `<div style="margin-top:6px">${ADV.map(a => `<button class="btn ghost advq" style="margin:3px 4px 0 0">${esc(a.q[0])}</button>`).join("")}</div>`;
+  // run every matching intent, best match first
+  return scored.map(x => `<div style="margin-bottom:10px">${x.a.f(c)}</div>`).join("");
+}
+function advPost(who, html) {
+  const box = $("advLog");
+  box.innerHTML += `<div class="msg ${who}">${who === "you" ? esc(html) : html}</div>`;
+  box.scrollTop = box.scrollHeight;
+}
+function advAsk(t) {
+  if (!String(t || "").trim()) return;
+  advPost("you", t);
+  let out; try { out = advise(t); } catch (e) { out = `That broke the engine: ${esc(e.message)}. The question is a bug report, not your fault.`; }
+  advPost("bot", out || "Nothing to say about that.");
+  $("advIn").value = "";
 }
 
 /* ---------------- macro view ---------------- */
@@ -1443,6 +1741,21 @@ $("bBaseReq").onclick = () => {
   render();
 };
 ["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt", "sRcFloor", "sValBasis", "sValUnscored", "sRd27", "sRdProto", "sRdEngShare"].forEach(id => $(id).addEventListener("input", render));
+/* ---- advisor wiring ---- */
+$("advGo").onclick = () => advAsk($("advIn").value);
+$("advIn").onkeydown = e => { if (e.key === "Enter") advAsk($("advIn").value); };
+$("advClr").onclick = () => { $("advLog").innerHTML = ""; advGreet(); };
+$("advChips").innerHTML = ADV.map(a => `<button class="btn ghost advq" style="margin:3px 4px 0 0">${esc(a.q[0])}</button>`).join("");
+document.addEventListener("click", e => {
+  const q = e.target.closest(".advq"); if (q) { advAsk(q.textContent); return; }
+  const a = e.target.closest(".advact");
+  if (a && a.dataset.id) { const el = $(a.dataset.id); if (el) { el.value = a.dataset.v; el.dispatchEvent(new Event("input"));
+    advPost("sys", `Set ${esc(a.dataset.id.replace(/^s/, ""))} to ${esc(a.dataset.v)} and recomputed the whole page. Ask me where we stand to see the effect.`); } }
+});
+function advGreet() {
+  advPost("sys", "I answer from the data loaded above, and I recompute every time you change an assumption. I am a rule engine: I will not invent a number, and when the data cannot support an answer I say which part is missing. Pick a question below or type your own.");
+}
+advGreet();
 $("bGloss").onclick = openGlossary;
 $("bGlossX").onclick = () => $("gloss").style.display = "none";
 $("gloss").onclick = e => { if (e.target.id === "gloss") $("gloss").style.display = "none"; };
