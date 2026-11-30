@@ -185,6 +185,25 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
+  <h2>6b. Business value and the best set that fits</h2>
+  <div class="grid g4">
+    <div><label class="f">Range completion floor, FTE</label><input type="number" id="sRcFloor" value="0" step="1" min="0"></div>
+    <div><label class="f">Value basis</label>
+      <select id="sValBasis"><option value="mid">Benefit band midpoints</option></select></div>
+    <div><label class="f">Count rows whose band was never scored</label>
+      <select id="sValUnscored"><option value="no">No, show them separately</option><option value="yes">Yes, at the S midpoint</option></select></div>
+  </div>
+  <div id="valKpi" class="grid g4" style="margin-top:10px"></div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><h3>Value by line, above and below the water line</h3><div id="valLines"></div></div>
+    <div class="card"><h3>What a PDAL cut buys</h3><div id="valPdal"></div></div>
+  </div>
+  <h3 style="margin-top:14px">What the solver would change</h3>
+  <div id="valSolve"></div>
+  <p class="note" id="valNote"></p>
+</section>
+
+<section>
   <h2>7. Capacity by function</h2>
   <div class="scroll" style="max-height:none"><table id="tCap"></table></div>
   <p class="note">Plan activity split from the cost-centre mix (New Equipment, PDAL, PD, TD, Service, Others). Lines without a split are shown as "no split". The PD and TD shares are typed into the plan and reproduce the 2026 booking pattern: see the note in section 3.</p>
@@ -361,6 +380,9 @@ function reqFunction(q) {
 
 /* ---------------- T-shirt sizing ---------------- */
 const SIZES = ["S", "M", "L", "XL"];
+// Midpoints of the benefit bands set in section 2. The top band is open ended, so it takes
+// one and a half times its floor by convention rather than an invented ceiling.
+function MIDPOINT(bB){ return {S: bB[0] / 2, M: (bB[0] + bB[1]) / 2, L: (bB[1] + bB[2]) / 2, XL: bB[2] * 1.5}; }
 function sizeOf(v, m, l, xl) { return v < m ? "S" : v < l ? "M" : v < xl ? "L" : "XL"; }
 function pClass(b, e) { return Math.max(1, Math.min(5, 3 - (SIZES.indexOf(b) - SIZES.indexOf(e)))); }
 function teamName(cc) { const c = CAP.find(r => r.cc === cc && r.team); return c ? c.team : (typeof CCNAMES !== "undefined" && CCNAMES[cc]) || ""; }
@@ -393,6 +415,12 @@ function compute() {
     q.bSize = SIZES.includes(q.bovr) ? q.bovr : (q.benefit || q.benefit === 0) && (q.benefit > 0) ? sizeOf(q.benefit, ...bB) : "S";
     q.eSize = SIZES.includes(q.eovr) ? q.eovr : sizeOf(q.effH, ...eB);
     q.pc = pClass(q.bSize, q.eSize);
+    // Business value. No project in the portfolio carries a documented euro benefit, so the
+    // value of a request is the MIDPOINT OF ITS BENEFIT BAND, never a business case. A row
+    // whose band was never scored falls to S by default and is counted separately, because
+    // "not scored" and "small" are not the same thing.
+    q.bScored = SIZES.includes(q.bovr) || q.benefit > 0;
+    q.val = q.benefit > 0 ? q.benefit : MIDPOINT(bB)[q.bSize] || 0;
     q.ratio = q.effH > 0 ? q.benefit * 1000 / q.effH : 0;   // EUR benefit per remaining hour
     q.score = q.pc;
     const fr = CAP.filter(r => r.fn === reqFunction(q));
@@ -487,6 +515,7 @@ function render() {
   renderGroups(R);
   renderMacro(R);
   renderRd(R);
+  renderValue(R);
   // capacity table
   const groups = {};
   R.cap.forEach(r => {
@@ -655,6 +684,157 @@ function exportPrioPdf(){
     catch (e) { alert("The browser would not open the print dialog: " + e.message); }
     setTimeout(() => ifr.remove(), 60000);
   }, 300);
+}
+
+/* ---------------- business value and the solver ---------------- */
+// Exact 0/1 knapsack on a 0.05 FTE grid: with about 70 candidates and 60 to 100 FTE of room
+// that is a few hundred thousand operations, so there is no need to settle for a greedy
+// approximation and call it an optimisation.
+function knapsack(items, room, grid){
+  const N = Math.max(0, Math.round(room / grid));
+  if (!N || !items.length) return {take: [], val: 0, fte: 0};
+  const best = new Float64Array(N + 1);
+  const keep = new Uint8Array((N + 1) * items.length);
+  items.forEach((it, i) => {
+    const w = Math.max(1, Math.round(it.fte / grid));
+    for (let c = N; c >= w; c--) {
+      const cand = best[c - w] + it.val;
+      if (cand > best[c]) { best[c] = cand; keep[c * items.length + i] = 1; }
+    }
+  });
+  let c = N, take = [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (keep[c * items.length + i]) {
+      take.push(items[i]);
+      c -= Math.max(1, Math.round(items[i].fte / grid));
+    }
+  }
+  // keep[] is written in place across items, so replay forward to get the true set
+  const chosen = new Set(take.map(t => t.key));
+  let fte = 0, val = 0;
+  items.forEach(it => { if (chosen.has(it.key)) { fte += it.fte; val += it.val; } });
+  return {take: items.filter(it => chosen.has(it.key)), val, fte};
+}
+function solveValue(R){
+  const grid = 0.05;
+  const floor = Math.max(0, num($("sRcFloor").value));
+  const useUnscored = $("sValUnscored").value === "yes";
+  const cand = R.ranked.filter(q => q.fte > 0 && (useUnscored || q.bScored));
+  const skipped = R.ranked.filter(q => !(q.fte > 0 && (useUnscored || q.bScored)));
+  const universe = new Set(cand.map(q => q.key));
+  let room = R.room, forced = [];
+  if (floor > 0) {
+    const rc = cand.filter(q => q.bucket === 4).slice()
+      .sort((a, b) => (b.val / b.fte) - (a.val / a.fte));
+    let got = 0;
+    for (const q of rc) { if (got >= floor) break; forced.push(q); got += q.fte; }
+    room -= forced.reduce((a, q) => a + q.fte, 0);
+  }
+  const forcedKeys = new Set(forced.map(q => q.key));
+  const rest = cand.filter(q => !forcedKeys.has(q.key));
+  const k = knapsack(rest.map(q => ({key: q.key, fte: q.fte, val: q.val, q})), Math.max(0, room), grid);
+  const chosen = [...forced, ...k.take.map(t => t.q)];
+  const chosenKeys = new Set(chosen.map(q => q.key));
+  // The baseline must live in the same universe as the solver, or the comparison is a trick.
+  const now = R.ranked.filter(q => q.status === "above" && universe.has(q.key));
+  const nowKeys = new Set(now.map(q => q.key));
+  return {
+    chosen, chosenKeys, forced, skipped, universe, now,
+    outside: R.ranked.filter(q => q.status === "above" && !universe.has(q.key)),
+    valNow: now.reduce((a, q) => a + q.val, 0),
+    fteNow: now.reduce((a, q) => a + q.fte, 0),
+    valBest: chosen.reduce((a, q) => a + q.val, 0),
+    fteBest: chosen.reduce((a, q) => a + q.fte, 0),
+    adds: chosen.filter(q => !nowKeys.has(q.key)),
+    drops: now.filter(q => !chosenKeys.has(q.key)),
+    floor, room: R.room
+  };
+}
+function valueBars(rows, W, H, title){
+  const left = 120, right = W - 90, top = 22, bot = H - 18;
+  const max = Math.max(1, ...rows.map(r => r.a + r.b)) * 1.1;
+  const band = (bot - top) / rows.length;
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="11">`
+        + `<text x="4" y="12" font-weight="bold" fill="#E64B00">${title}</text>`;
+  rows.forEach((r, i) => {
+    const y = top + i * band + 3, h = Math.min(18, band - 8);
+    const wa = (right - left) * r.a / max, wb = (right - left) * r.b / max;
+    s += `<text x="${left - 6}" y="${y + h - 4}" text-anchor="end" fill="#333">${r.k}</text>`
+       + `<rect x="${left}" y="${y}" width="${wa}" height="${h}" fill="#3399FF"><title>above the line: ${fmt(r.a, 0)} k EUR</title></rect>`
+       + `<rect x="${left + wa}" y="${y}" width="${wb}" height="${h}" fill="#E0E0E0"><title>below the line: ${fmt(r.b, 0)} k EUR</title></rect>`
+       + `<text x="${left + wa + wb + 6}" y="${y + h - 4}" fill="#333">${fmt(r.a, 0)} of ${fmt(r.a + r.b, 0)}</text>`;
+  });
+  return s + "</svg>";
+}
+function renderValue(R){
+  if (!R || !R.ranked.length) {
+    ["valKpi", "valLines", "valPdal", "valSolve"].forEach(id => $(id).innerHTML = "");
+    $("valNote").textContent = "Load the capacity plan and the requests to see the value view.";
+    return;
+  }
+  const bB = [num($("bM").value), num($("bL").value), num($("bXL").value)];
+  const mid = MIDPOINT(bB);
+  const all = [...R.b1, ...R.ranked];
+  const scored = all.filter(q => q.bScored).length;
+  const sol0 = solveValue(R);
+  const above = R.ranked.filter(q => q.status === "above" && sol0.universe.has(q.key));
+  const below = R.ranked.filter(q => q.status === "below" && sol0.universe.has(q.key));
+  const vAbove = above.reduce((a, q) => a + q.val, 0), vBelow = below.reduce((a, q) => a + q.val, 0);
+  const sol = sol0;
+  const gain = sol.valBest - sol.valNow;
+  $("valKpi").innerHTML =
+      kpi(fmt(vAbove + vBelow, 0) + " k", `Business value of the whole PD, TD and range completion portfolio, per year`, "navy")
+    + kpi(fmt(vAbove, 0) + " k", `Value above the water line today, ${above.length} requests on ${fmt(sol.fteNow, 1)} FTE`, "green")
+    + kpi(fmt(vBelow, 0) + " k", `Value left below the line, ${below.length} requests`, "grey")
+    + kpi(fmt(sol.valBest, 0) + " k", `Best value the same room can buy, ${sol.chosen.length} requests on ${fmt(sol.fteBest, 1)} FTE`, "")
+    + kpi((gain >= 0 ? "+" : "") + fmt(gain, 0) + " k", `What re-choosing the set is worth, ${fmt(100 * gain / (sol.valNow || 1), 0)}% more value for the same capacity`, gain > 0 ? "green" : "grey");
+
+  // value by line
+  const byBucket = [{b: 3, k: "PD and TD"}, {b: 4, k: "Range completion"}, {b: 2, k: "Cost down"}];
+  const rows = byBucket.map(x => ({
+    k: x.k,
+    a: above.filter(q => q.bucket === x.b).reduce((a, q) => a + q.val, 0),
+    b: below.filter(q => q.bucket === x.b).reduce((a, q) => a + q.val, 0)
+  })).filter(r => r.a + r.b > 0);
+  $("valLines").innerHTML = valueBars(rows, 470, 40 + rows.length * 30, "k EUR a year, blue is funded");
+
+  // what a PDAL cut buys
+  const chg = num($("sPdalChg").value) / 100;
+  const planPdalAtPlan = CAP.filter(r => R.fn === "ALL" || r.fn === R.fn).reduce((a, r) => a + r.fte * r.pdal, 0);
+  let t = `<table style="font-size:12px"><tr><th>Plan PDAL change</th><th class="n">FTE freed</th><th class="n">Extra value, k EUR/yr</th><th class="n">Requests it funds</th></tr>`;
+  const targets = [+(chg * 100).toFixed(0), 0, -5, -10, -15, -20].filter((v, i, a) => a.indexOf(v) === i);
+  targets.forEach(pct => {
+    const freed = Math.max(0, planPdalAtPlan * (chg - pct / 100));
+    const pool = R.ranked.filter(q => q.status === "below" && q.fte > 0 && q.bScored)
+      .slice().sort((a, b) => (b.val / b.fte) - (a.val / a.fte));
+    let left = Math.max(0, freed), v = 0, n = 0;
+    for (const q of pool) { if (q.fte > left) continue; left -= q.fte; v += q.val; n++; }
+    const isNow = Math.abs(pct - chg * 100) < 0.5;
+    t += `<tr${isNow ? ' style="font-weight:bold"' : ""}><td>${pct > 0 ? "+" : ""}${pct}%${isNow ? " (as set)" : ""}</td><td class="n">${fmt(freed, 1)}</td><td class="n">${fmt(v, 0)}</td><td class="n">${n}</td></tr>`;
+  });
+  $("valPdal").innerHTML = t + "</table>"
+    + `<p class="note">Freed FTE is filled from the requests below the line, best value per FTE first. Plan PDAL in this perimeter is ${fmt(planPdalAtPlan, 1)} FTE before the change set in section 2.</p>`;
+
+  // solver diff
+  const line = (q, tag) => `<tr><td>${sizes(q)}</td><td>${esc(q.name)}<div class="note" style="margin:0">${[q.platform, q.site].filter(Boolean).map(esc).join(" | ")}</div></td>`
+    + `<td>${q.bucket === 4 ? "Range completion" : q.bucket === 3 ? "PD and TD" : q.bucket === 2 ? "Cost down" : "line " + q.bucket}</td>`
+    + `<td class="n">${fmt(q.fte, 1)}</td><td class="n">${fmt(q.val, 0)}</td><td class="n">${fmt(q.val / (q.fte || 1), 0)}</td><td>${tag}</td></tr>`;
+  const head = `<tr><th>Benefit x effort</th><th>Request</th><th>Line</th><th class="n">FTE</th><th class="n">Value k EUR</th><th class="n">per FTE</th><th>Move</th></tr>`;
+  $("valSolve").innerHTML = (sol.adds.length || sol.drops.length)
+    ? `<div class="scroll" style="max-height:none"><table>${head}`
+      + sol.adds.map(q => line(q, '<span class="tag t-above">bring in</span>')).join("")
+      + sol.drops.map(q => line(q, '<span class="tag t-below">drop</span>')).join("")
+      + `</table></div>`
+    : `<p class="note">The ranked line already picks the set that maximises value inside the room. Nothing to change.</p>`;
+
+  $("valNote").innerHTML =
+      `<b>Where the value comes from, and what it is not.</b> No project in this portfolio carries a documented euro benefit, so a request is valued at the midpoint of its benefit band: `
+    + `S ${fmt(mid.S, 0)}k, M ${fmt(mid.M, 0)}k, L ${fmt(mid.L, 0)}k, XL ${fmt(mid.XL, 0)}k a year, from the bands set in section 2, with the open top band taken at one and a half times its floor. `
+    + `These are not business cases and must never be quoted as euro benefit. They exist so that the portfolio can be ranked on value rather than on effort alone. `
+    + `<b>${scored} of ${all.length} requests carry a scored benefit band</b>; the other ${all.length - scored} were never scored. ${sol.outside.length ? `${sol.outside.length} of those sit above the line in section 4, so this panel's "above" figure is lower than the one there. ` : ""}They ${$("sValUnscored").value === "yes" ? "are counted at the S midpoint, which flatters them" : `are left out of every figure on this panel, so the totals are a floor and not a forecast`}. `
+    + `<b>The solver</b> picks the set of requests that maximises total value inside the room of ${fmt(R.room, 1)} FTE, exactly rather than greedily, with protected requests untouched`
+    + (sol.floor > 0 ? ` and at least ${fmt(sol.floor, 1)} FTE held for range completion, of which the portfolio could supply only ${fmt(sol.forced.reduce((a, q) => a + q.fte, 0), 1)} FTE across ${sol.forced.length} scored range-completion requests` : "")
+    + `. The ranked line answers a different question, which is what the T-shirt matrix says to do first; where the two differ, the matrix is paying for order and the solver is paying for value.`;
 }
 
 /* ---------------- R&D envelope ---------------- */
@@ -944,7 +1124,7 @@ $("bBaseReq").onclick = () => {
     + (noFte ? `<span class="warn">${noFte} rows carry no effort at all</span> and cannot be ranked: their register cost line is already spent while a gate remains ahead.` : "");
   render();
 };
-["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt"].forEach(id => $(id).addEventListener("input", render));
+["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt", "sRcFloor", "sValBasis", "sValUnscored"].forEach(id => $(id).addEventListener("input", render));
 $("bExportCsv").onclick = () => {
   const R = window._last; if (!R) return;
   const head = ["Status", "Rank", "Request", "Site", "Line", "CTO/ETO", "Function", "FTE", "k EUR", "Benefit k EUR", "Segment", "Cost centre", "Team", "Remaining h", "Benefit size", "Effort size", "Priority", "Fit", "Risk", "Cum FTE", "Owner", "Source file", "Row"];
