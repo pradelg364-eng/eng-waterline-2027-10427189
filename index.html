@@ -935,18 +935,23 @@ function renderRd(R){
   // what the engineering plan and the water line say
   const e = k => R.cap.reduce((a, r) => a + r.fte * r.hpf * r.rate * r[k], 0) / 1e6;
   const planPd = e("pd"), planTd = e("td"), planPdal = e("pdal");
-  const roomAvg = R.room * R.eurPerFte / 1e6;
-  const aboveE = R.aboveEur / 1e6, belowE = R.belowEur / 1e6;
-  const askF = R.ranked.reduce((a, q) => a + q.fte, 0), askE = aboveE + belowE;
-  const roomReq = R.above > 0 ? R.room * (aboveE / R.above) : roomAvg;
+  // Same numbers as section 3, from the same function, so the two panels cannot drift:
+  // the room is the residual of the capacity euro priced at each cost centre's own rate,
+  // never FTE multiplied by an average.
+  const D = macroData(R);
+  const roomE = D.room.eur / 1e6, roomF = D.room.fte, roomH = D.room.h / 1000;
+  const aboveE = D.above.eur / 1e6, belowE = D.below.eur / 1e6;
+  const askE = aboveE + belowE, askF = D.above.fte + D.below.fte;
 
   // headline bar: three bandwidths side by side
-  const W = 980, H = 210, left = 252, right = W - 150, top = 36, bot = H - 24;
+  const W = 980, H = 252, left = 252, right = W - 150, top = 36, bot = H - 24;
   const bars = [
     {k: "2027 R&D allows engineering", v: engPdtd, c: "#003382",
-     n: `${fmt(pdtd, 1)}M of PD and TD in the envelope, ${fmt(engShare * 100, 0)}% of it inside engineering`},
-    {k: "The water line leaves", v: roomReq, c: "#669900",
-     n: `${fmt(R.room, 1)} FTE of room, priced at what the requests above the line actually cost`},
+     n: `${fmt(engShare * 100, 0)}% of the ${fmt(pdtd, 1)}M of PD and TD the split allocates`},
+    {k: "The engineering plan commits", v: planPd + planTd, c: "#1F5FA8",
+     n: `PD ${fmt(planPd, 1)}M plus TD ${fmt(planTd, 1)}M already in the cost-centre plan`},
+    {k: "The water line leaves", v: roomE, c: "#669900",
+     n: `${fmt(roomF, 1)} FTE, ${fmt(roomH, 0)}k hours of room, the same figure as section 3`},
     {k: "The portfolio asks for", v: askE, c: "#E64B00",
      n: `${fmt(askF, 1)} FTE across ${R.ranked.length} requests`}
   ];
@@ -978,22 +983,26 @@ function renderRd(R){
 
   // 2027 allocation against the engineering plan
   let u = `<table style="font-size:12px"><tr><th>Category</th><th class="n">2027 R&amp;D</th><th class="n">Engineering plan</th><th class="n">Outside engineering</th></tr>`;
-  [["PDAL", alloc.pdal, planPdal], ["PD", alloc.pd, planPd], ["TD", alloc.td, planTd],
-   ["Infrastructure", alloc.inf, 0], ["Prototype", proto, 0]].forEach(r => {
-    u += `<tr><td>${r[0]}</td><td class="n">${fmt(r[1], 1)}</td><td class="n">${fmt(r[2], 1)}</td><td class="n">${fmt(r[1] - r[2], 1)}</td></tr>`;
+  [["PDAL", alloc.pdal, planPdal, 0], ["PD", alloc.pd, planPd, 0], ["TD", alloc.td, planTd, 0],
+   ["PD and TD together", alloc.pd + alloc.td, planPd + planTd, 1],
+   ["Infrastructure", alloc.inf, 0, 0], ["Prototype", proto, 0, 0]].forEach(r => {
+    u += `<tr${r[3] ? ' style="font-weight:bold;background:#F2F2F2"' : ""}><td>${r[0]}</td><td class="n">${fmt(r[1], 1)}</td><td class="n">${fmt(r[2], 1)}</td><td class="n">${fmt(r[1] - r[2], 1)}</td></tr>`;
   });
   u += `<tr style="font-weight:bold"><td>Total</td><td class="n">${fmt(env, 1)}</td><td class="n">${fmt(planPdal + planPd + planTd, 1)}</td><td class="n">${fmt(env - planPdal - planPd - planTd, 1)}</td></tr></table>`
-     + `<p class="note">EUR M. Engineering also carries EUR ${fmt(e("ne") + e("sv"), 1)}M of order fulfilment and service that orders pay for, outside this envelope entirely.</p>`;
+     + `<p class="note">EUR M. At the ${fmt(engShare * 100, 0)} per cent share the envelope allows engineering <b>EUR ${fmt(engPdtd, 1)}M</b> of PD and TD, which is the first bar above; the cost-centre plan already commits <b>EUR ${fmt(planPd + planTd, 1)}M</b>, the second bar, `
+     + `${planPd + planTd > engPdtd ? `so the plan sits EUR ${fmt(planPd + planTd - engPdtd, 1)}M over what the split affords it` : `so the plan sits EUR ${fmt(engPdtd - planPd - planTd, 1)}M inside it`}. `
+     + `Engineering also carries EUR ${fmt(e("ne") + e("sv"), 1)}M of order fulfilment and service that orders pay for, outside this envelope entirely.</p>`;
   $("rdEng").innerHTML = u;
 
-  const over = roomReq > 0 ? askE / roomReq : 0;
+  const over = roomE > 0 ? askE / roomE : 0;
   $("rdNote").innerHTML =
       `<b>The 2027 picture.</b> EUR ${fmt(env, 1)}M of R&amp;D, EUR ${fmt(proto, 1)}M of it already spoken for by prototypes on EvoSHIELD, EvoPAPER and CAV D64, leaving EUR ${fmt(steer, 1)}M to steer. `
     + `On the typical split that is EUR ${fmt(alloc.pdal, 1)}M of PDAL, EUR ${fmt(alloc.pd, 1)}M of PD, EUR ${fmt(alloc.td, 1)}M of TD and EUR ${fmt(alloc.inf, 1)}M of infrastructure. `
     + `<b>Only about ${fmt(engShare * 100, 0)} per cent of PD and TD is spent inside the engineering cost centres</b>, which is what this app governs: EUR ${fmt(engPdtd, 1)}M of the EUR ${fmt(pdtd, 1)}M. The rest is decided elsewhere in EP&amp;I. `
     + `That share is measured, not assumed: the engineering plan holds EUR ${fmt(planPd + planTd, 1)}M of the EUR ${fmt(RD.cat[2].pd + RD.cat[2].td, 1)}M of PD and TD in the 2026 Outlook 3, and the field above lets you move it. `
-    + `<b>Money and capacity agree.</b> The envelope allows about EUR ${fmt(engPdtd, 1)}M of engineering development; the water line leaves EUR ${fmt(roomReq, 1)}M, or ${fmt(R.room, 1)} FTE priced at what the requests above the line actually cost (EUR ${fmt(roomAvg, 1)}M at the perimeter average, the gap being that requests land on the dearer functions). `
-    + `So the budget is not the binding constraint on its own: it says roughly what the capacity plan says, and neither can be argued against the other. `
+    + `<b>Money and capacity agree.</b> The envelope allows about EUR ${fmt(engPdtd, 1)}M of engineering development and the water line leaves EUR ${fmt(roomE, 1)}M, which is ${fmt(roomF, 1)} FTE and ${fmt(roomH, 0)}k hours, the same room as section 3 and taken from the same calculation so the two cannot drift. `
+    + `The cost-centre plan sits between them at EUR ${fmt(planPd + planTd, 1)}M of PD and TD. `
+    + `So the budget is not the binding constraint on its own: it says what the capacity plan says to within a few hundred thousand euro, and neither can be argued against the other. `
     + `<b>The portfolio asks for EUR ${fmt(askE, 1)}M across ${fmt(askF, 1)} FTE, ${fmt(over, 1)} times what fits.</b> `
     + `<b>Source.</b> ${RD.source} The split is measured, the 2027 allocation is that split applied to the stated envelope, and nothing else here is modelled.`;
 }
