@@ -139,6 +139,16 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
+  <h2>3b. R&amp;D envelope: where the money went and what 2027 allows</h2>
+  <div id="rdChart"></div>
+  <div class="grid g2" style="margin-top:12px">
+    <div class="card"><h3>By category, full year</h3><div id="rdCat"></div></div>
+    <div class="card"><h3>What engineering holds inside it</h3><div id="rdEng"></div></div>
+  </div>
+  <p class="note" id="rdNote"></p>
+</section>
+
+<section>
   <h2>4. Where the line falls</h2>
   <div class="grid g4" id="kpis"></div>
   <h3>Capacity against demand (FTE)</h3>
@@ -476,6 +486,7 @@ function render() {
 
   renderGroups(R);
   renderMacro(R);
+  renderRd(R);
   // capacity table
   const groups = {};
   R.cap.forEach(r => {
@@ -644,6 +655,129 @@ function exportPrioPdf(){
     catch (e) { alert("The browser would not open the print dialog: " + e.message); }
     setTimeout(() => ifr.remove(), 60000);
   }, 300);
+}
+
+/* ---------------- R&D envelope ---------------- */
+// Every figure here is read off a named source and nothing is modelled. EP&I R&D is a wider
+// perimeter than this app's engineering capacity: it carries infrastructure, prototypes and
+// R&D spent outside the engineering cost centres, and it excludes order fulfilment, which
+// orders pay for. The two are reconciled in "What engineering holds inside it".
+const RD = {
+  source: "EP&I October 2026 financial pack, R&D October YTD, pages 17 and 18; 2026 outlook path from the Innovation Council pack of 31 Aug 2026; 2027 figure stated by Mattia Cenci at the EP&I management meeting of November 2026.",
+  path: [
+    {k: "2025 FY",      tot: 75.1, firm: 1},
+    {k: "2026 budget",  tot: 76.7, firm: 1},
+    {k: "Outlook 1",    tot: 74.8, firm: 1},
+    {k: "Outlook 2",    tot: 73.3, firm: 1},
+    {k: "Outlook 3",    tot: 73.4, firm: 1},
+    {k: "2026 Oct YTD", tot: 62.2, firm: 1, part: 1},
+    {k: "2027 budget",  tot: 69.6, firm: 0},
+    {k: "2027 effective", tot: 68.2, firm: 0}
+  ],
+  // category split, EUR M: TD, PD, PDAL, prototype, infrastructure
+  cat: [
+    {k: "2025 FY",      td: 8.4,  pd: 13.9, pdal: 40.3, pro: 0.1, inf: 12.5},
+    {k: "2026 budget",  td: 11.8, pd: 16.7, pdal: 39.3, pro: 0.6, inf: 7.6},
+    {k: "Outlook 3",    td: 10.0, pd: 15.7, pdal: 37.2, pro: 0.2, inf: 10.4},
+    {k: "2026 Oct YTD", td: 7.7,  pd: 13.7, pdal: 32.5, pro: 0.0, inf: 8.4}
+  ],
+  line: [  // by business line, EUR M, October YTD pack page 17
+    {k: "B&B", y25: 28.6, tgt: 27.0, ol3: 26.4, ytd: 24.0},
+    {k: "Sensitive", y25: 8.0, tgt: 7.9, ol3: 7.8, ytd: 6.3},
+    {k: "M&S, Automation", y25: 10.1, tgt: 9.9, ol3: 9.4, ytd: 8.3},
+    {k: "Digital incl. services", y25: 4.9, tgt: 5.7, ol3: 6.1, ytd: 4.9},
+    {k: "Services", y25: 3.8, tgt: 5.0, ol3: 4.5, ytd: 3.5},
+    {k: "Innovation", y25: 2.3, tgt: 4.7, ol3: 4.0, ytd: 2.8},
+    {k: "Packaging", y25: 2.7, tgt: 2.9, ol3: 2.2, ytd: 1.7},
+    {k: "EOL FHPC", y25: 2.3, tgt: 2.3, ol3: 2.4, ytd: 2.3},
+    {k: "Infrastructure", y25: 12.5, tgt: 7.9, ol3: 10.4, ytd: 8.4}
+  ],
+  proto2027: 1.5
+};
+const RDC = {td: "#C00000", pd: "#E64B00", pdal: "#FF9900", pro: "#003382", inf: "#BFBFBF"};
+const RDL = {td: "TD", pd: "PD", pdal: "PDAL", pro: "Prototype", inf: "Infrastructure"};
+function rdBar(rows, keys, W, H, title){
+  const left = 44, right = W - 12, top = 24, bot = H - 40;
+  const band = (right - left) / rows.length;
+  const max = Math.max(...rows.map(r => keys.reduce((a, k) => a + (r[k] || 0), 0))) * 1.12;
+  const y = v => bot - v / max * (bot - top);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
+  [0, 20, 40, 60, 80].filter(v => v <= max).forEach(v => {
+    s += `<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#EEE"/>`
+       + `<text x="${left - 5}" y="${y(v) + 3}" text-anchor="end" fill="#777">${v}</text>`;
+  });
+  rows.forEach((r, i) => {
+    const x = left + i * band + band * 0.2, w = band * 0.6;
+    let acc = 0;
+    keys.forEach(k => {
+      const v = r[k] || 0;
+      if (v <= 0) return;
+      s += `<rect x="${x}" y="${y(acc + v)}" width="${w}" height="${y(acc) - y(acc + v)}" fill="${RDC[k]}">`
+         + `<title>${r.k} ${RDL[k]}: EUR ${v.toFixed(1)}M</title></rect>`;
+      if (y(acc) - y(acc + v) > 12)
+        s += `<text x="${x + w / 2}" y="${(y(acc) + y(acc + v)) / 2 + 3}" text-anchor="middle" fill="#fff" font-weight="bold">${v.toFixed(1)}</text>`;
+      acc += v;
+    });
+    s += `<text x="${x + w / 2}" y="${y(acc) - 6}" text-anchor="middle" font-weight="bold" fill="#262626">${acc.toFixed(1)}</text>`
+       + `<text x="${x + w / 2}" y="${bot + 14}" text-anchor="middle" fill="#555">${r.k}</text>`;
+  });
+  s += `<text x="${left}" y="14" font-weight="bold" fill="#E64B00">${title}</text>`;
+  const step = Math.min(108, (right - left) / keys.length);
+  s += `<g transform="translate(${left},${H - 12})">` + keys.map((k, i) =>
+      `<rect x="${i * step}" y="-8" width="9" height="9" fill="${RDC[k]}"/><text x="${i * step + 12}" y="0" fill="#555">${RDL[k]}</text>`).join("") + "</g>";
+  return s + "</svg>";
+}
+function renderRd(R){
+  // envelope path
+  const W = 980, H = 240, left = 60, right = W - 14, top = 26, bot = H - 44;
+  const p = RD.path, band = (right - left) / p.length;
+  const max = 82, y = v => bot - v / max * (bot - top);
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
+  [0, 20, 40, 60, 80].forEach(v => s += `<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#EEE"/>`
+    + `<text x="${left - 5}" y="${y(v) + 3}" text-anchor="end" fill="#777">${v}</text>`);
+  p.forEach((r, i) => {
+    const x = left + i * band + band * 0.22, w = band * 0.56;
+    const fill = r.firm ? (r.part ? "#9DC3E6" : "#003382") : "#E64B00";
+    s += `<rect x="${x}" y="${y(r.tot)}" width="${w}" height="${bot - y(r.tot)}" fill="${fill}">`
+       + `<title>${r.k}: EUR ${r.tot.toFixed(1)}M</title></rect>`
+       + `<text x="${x + w / 2}" y="${y(r.tot) - 5}" text-anchor="middle" font-weight="bold" fill="#262626">${r.tot.toFixed(1)}</text>`
+       + `<text x="${x + w / 2}" y="${bot + 14}" text-anchor="middle" fill="#555">${r.k}</text>`;
+  });
+  const d25 = p[0].tot, d27 = p[6].tot;
+  s += `<text x="${left}" y="15" font-weight="bold" fill="#E64B00">EP&amp;I R&amp;D envelope, EUR M</text>`
+     + `<text x="${right}" y="15" text-anchor="end" fill="#555">2027 budget is EUR ${(d25 - d27).toFixed(1)}M below 2025 and EUR ${(p[4].tot - d27).toFixed(1)}M below the 2026 landing</text>`
+     + `<g transform="translate(${left},${H - 10})"><rect x="0" y="-8" width="9" height="9" fill="#003382"/><text x="13" y="0" fill="#555">closed or committed</text>`
+     + `<rect x="150" y="-8" width="9" height="9" fill="#9DC3E6"/><text x="163" y="0" fill="#555">year to date, part year</text>`
+     + `<rect x="310" y="-8" width="9" height="9" fill="#E64B00"/><text x="323" y="0" fill="#555">2027, stated November 2026</text></g>`;
+  $("rdChart").innerHTML = s + "</svg>";
+  $("rdCat").innerHTML = rdBar(RD.cat, ["pdal", "pd", "td", "pro", "inf"], 470, 300, "");
+
+  // what engineering holds inside the envelope
+  const capPdal = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.pdal, 0) / 1e6;
+  const capPd = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.pd, 0) / 1e6;
+  const capTd = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.td, 0) / 1e6;
+  const capNe = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * (r.ne + r.sv), 0) / 1e6;
+  const ol3 = RD.cat[2];
+  const rows = [
+    ["PDAL", ol3.pdal, capPdal],
+    ["PD", ol3.pd, capPd],
+    ["TD", ol3.td, capTd],
+    ["Prototype and infrastructure", ol3.pro + ol3.inf, 0]
+  ];
+  let t = `<table style="font-size:12px"><tr><th>Category</th><th class="n">R&amp;D 2026 OL3</th><th class="n">Engineering plan 2027</th><th class="n">Rest of EP&amp;I</th></tr>`;
+  rows.forEach(r => {
+    t += `<tr><td>${r[0]}</td><td class="n">${r[1].toFixed(1)}</td><td class="n">${r[2] ? r[2].toFixed(1) : "0.0"}</td><td class="n">${(r[1] - r[2]).toFixed(1)}</td></tr>`;
+  });
+  const sumR = rows.reduce((a, r) => a + r[1], 0), sumE = rows.reduce((a, r) => a + r[2], 0);
+  t += `<tr style="font-weight:bold"><td>Total</td><td class="n">${sumR.toFixed(1)}</td><td class="n">${sumE.toFixed(1)}</td><td class="n">${(sumR - sumE).toFixed(1)}</td></tr></table>`
+     + `<p class="note">Engineering also carries EUR ${capNe.toFixed(1)}M of order fulfilment and service, which orders pay for and which never appears in the R&amp;D envelope. EUR M.</p>`;
+  $("rdEng").innerHTML = t;
+  const room27 = RD.path[6].tot - RD.proto2027;
+  $("rdNote").innerHTML = `<b>Read it this way.</b> The envelope has fallen in every revision since the 2026 budget: 76.7, then 74.8, then 73.3, landing at 73.4 on Outlook 3. `
+    + `The 2027 budget of EUR 69.6M is EUR 3.8M under that landing, and about EUR ${RD.proto2027.toFixed(1)}M of prototype work on EvoSHIELD, EvoPAPER and CAV D64 sits inside it, so the room that can be steered is nearer EUR ${room27.toFixed(1)}M. `
+    + `<b>PDAL is the whole question.</b> It took EUR ${ol3.pdal.toFixed(1)}M of the EUR ${(ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf).toFixed(1)}M Outlook 3 envelope, ${(100 * ol3.pdal / (ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf)).toFixed(0)} per cent, against ${(100 * (ol3.pd + ol3.td) / (ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf)).toFixed(0)} per cent for PD and TD together. `
+    + `A euro moved out of PDAL is the only source of new development money that does not need a budget increase. `
+    + `<b>Source.</b> ${RD.source} Nothing on this panel is modelled.`;
 }
 
 /* ---------------- macro view ---------------- */
