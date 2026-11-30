@@ -991,7 +991,8 @@ function renderRd(R){
   u += `<tr style="font-weight:bold"><td>Total</td><td class="n">${fmt(env, 1)}</td><td class="n">${fmt(planPdal + planPd + planTd, 1)}</td><td class="n">${fmt(env - planPdal - planPd - planTd, 1)}</td></tr></table>`
      + `<p class="note">EUR M. At the ${fmt(engShare * 100, 0)} per cent share the envelope allows engineering <b>EUR ${fmt(engPdtd, 1)}M</b> of PD and TD, which is the first bar above; the cost-centre plan already commits <b>EUR ${fmt(planPd + planTd, 1)}M</b>, the second bar, `
      + `${planPd + planTd > engPdtd ? `so the plan sits EUR ${fmt(planPd + planTd - engPdtd, 1)}M over what the split affords it` : `so the plan sits EUR ${fmt(engPdtd - planPd - planTd, 1)}M inside it`}. `
-     + `Engineering also carries EUR ${fmt(e("ne") + e("sv"), 1)}M of order fulfilment and service that orders pay for, outside this envelope entirely.</p>`;
+     + `Engineering also carries EUR ${fmt(e("ne") + e("sv"), 1)}M of order fulfilment and service that orders pay for, outside this envelope entirely. `
+     + `<b>The PDAL row is the plan as booked, EUR ${fmt(planPdal, 1)}M.</b> Section 3 charges PDAL at EUR ${fmt(planPdal * (1 + num($("sPdalChg").value) / 100), 2)}M because the PDAL change field in section 2 is set to ${fmt(num($("sPdalChg").value), 0)} per cent, and takes bucket-1 requests instead when they are higher. Same plan, two readings: this panel compares booked euro against a booked budget, section 3 charges what next year is expected to cost.</p>`;
   $("rdEng").innerHTML = u;
 
   const over = roomE > 0 ? askE / roomE : 0;
