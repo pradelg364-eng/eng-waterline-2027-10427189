@@ -139,11 +139,16 @@ footer{text-align:center;color:var(--muted);font-size:11px;padding:10px 0 20px}
 </section>
 
 <section>
-  <h2>3b. R&amp;D envelope: where the money went and what 2027 allows</h2>
-  <div id="rdChart"></div>
+  <h2>3b. 2027: the R&amp;D envelope against the bandwidth the water line leaves</h2>
+  <div class="grid g4">
+    <div><label class="f">2027 R&amp;D envelope, EUR M</label><input type="number" id="sRd27" value="69.6" step="0.1"></div>
+    <div><label class="f">Prototype carve-out 2027, EUR M</label><input type="number" id="sRdProto" value="1.5" step="0.1"></div>
+    <div><label class="f">Engineering share of PD and TD</label><input type="number" id="sRdEngShare" value="30" step="1"></div>
+  </div>
+  <div id="rdChart" style="margin-top:10px"></div>
   <div class="grid g2" style="margin-top:12px">
-    <div class="card"><h3>By category, full year</h3><div id="rdCat"></div></div>
-    <div class="card"><h3>What engineering holds inside it</h3><div id="rdEng"></div></div>
+    <div class="card"><h3>The typical split, three reference years</h3><div id="rdCat"></div></div>
+    <div class="card"><h3>What 2027 allows, on that split</h3><div id="rdEng"></div></div>
   </div>
   <p class="note" id="rdNote"></p>
 </section>
@@ -908,56 +913,89 @@ function rdBar(rows, keys, W, H, title){
   return s + "</svg>";
 }
 function renderRd(R){
-  // envelope path
-  const W = 980, H = 240, left = 60, right = W - 14, top = 26, bot = H - 44;
-  const p = RD.path, band = (right - left) / p.length;
-  const max = 82, y = v => bot - v / max * (bot - top);
-  let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="10">`;
-  [0, 20, 40, 60, 80].forEach(v => s += `<line x1="${left}" y1="${y(v)}" x2="${right}" y2="${y(v)}" stroke="#EEE"/>`
-    + `<text x="${left - 5}" y="${y(v) + 3}" text-anchor="end" fill="#777">${v}</text>`);
-  p.forEach((r, i) => {
-    const x = left + i * band + band * 0.22, w = band * 0.56;
-    const fill = r.firm ? (r.part ? "#9DC3E6" : "#003382") : "#E64B00";
-    s += `<rect x="${x}" y="${y(r.tot)}" width="${w}" height="${bot - y(r.tot)}" fill="${fill}">`
-       + `<title>${r.k}: EUR ${r.tot.toFixed(1)}M</title></rect>`
-       + `<text x="${x + w / 2}" y="${y(r.tot) - 5}" text-anchor="middle" font-weight="bold" fill="#262626">${r.tot.toFixed(1)}</text>`
-       + `<text x="${x + w / 2}" y="${bot + 14}" text-anchor="middle" fill="#555">${r.k}</text>`;
-  });
-  const d25 = p[0].tot, d27 = p[6].tot;
-  s += `<text x="${left}" y="15" font-weight="bold" fill="#E64B00">EP&amp;I R&amp;D envelope, EUR M</text>`
-     + `<text x="${right}" y="15" text-anchor="end" fill="#555">2027 budget is EUR ${(d25 - d27).toFixed(1)}M below 2025 and EUR ${(p[4].tot - d27).toFixed(1)}M below the 2026 landing</text>`
-     + `<g transform="translate(${left},${H - 10})"><rect x="0" y="-8" width="9" height="9" fill="#003382"/><text x="13" y="0" fill="#555">closed or committed</text>`
-     + `<rect x="150" y="-8" width="9" height="9" fill="#9DC3E6"/><text x="163" y="0" fill="#555">year to date, part year</text>`
-     + `<rect x="310" y="-8" width="9" height="9" fill="#E64B00"/><text x="323" y="0" fill="#555">2027, stated November 2026</text></g>`;
-  $("rdChart").innerHTML = s + "</svg>";
-  $("rdCat").innerHTML = rdBar(RD.cat, ["pdal", "pd", "td", "pro", "inf"], 470, 300, "");
+  const env = num($("sRd27").value) || 69.6;
+  const proto = Math.max(0, num($("sRdProto").value));
+  const engShare = Math.max(0, num($("sRdEngShare").value)) / 100;
+  // The typical split is the mean of the three closed reference years, prototype taken out
+  // and the rest renormalised, because 2027 carries a prototype load that no past year had.
+  const refs = RD.cat.filter(c => c.k !== "2026 Oct YTD");
+  const keys = ["pdal", "pd", "td", "inf"];
+  const share = {};
+  keys.forEach(k => share[k] = refs.reduce((a, c) => {
+    const t = c.pdal + c.pd + c.td + c.inf;
+    return a + c[k] / t;
+  }, 0) / refs.length);
+  const sum = keys.reduce((a, k) => a + share[k], 0);
+  keys.forEach(k => share[k] /= sum);
+  const steer = Math.max(0, env - proto);
+  const alloc = {}; keys.forEach(k => alloc[k] = steer * share[k]);
+  const pdtd = alloc.pd + alloc.td;
+  const engPdtd = pdtd * engShare;
 
-  // what engineering holds inside the envelope
-  const capPdal = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.pdal, 0) / 1e6;
-  const capPd = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.pd, 0) / 1e6;
-  const capTd = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * r.td, 0) / 1e6;
-  const capNe = CAP.reduce((a, r) => a + r.fte * r.hpf * r.rate * (r.ne + r.sv), 0) / 1e6;
-  const ol3 = RD.cat[2];
-  const rows = [
-    ["PDAL", ol3.pdal, capPdal],
-    ["PD", ol3.pd, capPd],
-    ["TD", ol3.td, capTd],
-    ["Prototype and infrastructure", ol3.pro + ol3.inf, 0]
+  // what the engineering plan and the water line say
+  const e = k => R.cap.reduce((a, r) => a + r.fte * r.hpf * r.rate * r[k], 0) / 1e6;
+  const planPd = e("pd"), planTd = e("td"), planPdal = e("pdal");
+  const roomAvg = R.room * R.eurPerFte / 1e6;
+  const aboveE = R.aboveEur / 1e6, belowE = R.belowEur / 1e6;
+  const askF = R.ranked.reduce((a, q) => a + q.fte, 0), askE = aboveE + belowE;
+  const roomReq = R.above > 0 ? R.room * (aboveE / R.above) : roomAvg;
+
+  // headline bar: three bandwidths side by side
+  const W = 980, H = 210, left = 252, right = W - 150, top = 36, bot = H - 24;
+  const bars = [
+    {k: "2027 R&D allows engineering", v: engPdtd, c: "#003382",
+     n: `${fmt(pdtd, 1)}M of PD and TD in the envelope, ${fmt(engShare * 100, 0)}% of it inside engineering`},
+    {k: "The water line leaves", v: roomReq, c: "#669900",
+     n: `${fmt(R.room, 1)} FTE of room, priced at what the requests above the line actually cost`},
+    {k: "The portfolio asks for", v: askE, c: "#E64B00",
+     n: `${fmt(askF, 1)} FTE across ${R.ranked.length} requests`}
   ];
-  let t = `<table style="font-size:12px"><tr><th>Category</th><th class="n">R&amp;D 2026 OL3</th><th class="n">Engineering plan 2027</th><th class="n">Rest of EP&amp;I</th></tr>`;
-  rows.forEach(r => {
-    t += `<tr><td>${r[0]}</td><td class="n">${r[1].toFixed(1)}</td><td class="n">${r[2] ? r[2].toFixed(1) : "0.0"}</td><td class="n">${(r[1] - r[2]).toFixed(1)}</td></tr>`;
+  const max = Math.max(...bars.map(b => b.v)) * 1.18;
+  let s2 = `<svg viewBox="0 0 ${W} ${H}" width="100%" font-family="Arial" font-size="11">`
+    + `<text x="4" y="16" font-weight="bold" fill="#E64B00">2027 bandwidth for development, EUR M of engineering effort</text>`;
+  const band = (bot - top) / bars.length;
+  bars.forEach((b, i) => {
+    const y = top + i * band + 4, h = Math.min(26, band - 12);
+    const w = (right - left) * b.v / max;
+    s2 += `<text x="${left - 8}" y="${y + h - 7}" text-anchor="end" font-weight="bold" fill="#262626">${b.k}</text>`
+       + `<rect x="${left}" y="${y}" width="${w}" height="${h}" fill="${b.c}"><title>${b.n}</title></rect>`
+       + `<text x="${left + w + 7}" y="${y + h - 7}" font-weight="bold" fill="#262626">${fmt(b.v, 1)}M</text>`
+       + `<text x="${left}" y="${y + h + 11}" fill="#777">${b.n}</text>`;
   });
-  const sumR = rows.reduce((a, r) => a + r[1], 0), sumE = rows.reduce((a, r) => a + r[2], 0);
-  t += `<tr style="font-weight:bold"><td>Total</td><td class="n">${sumR.toFixed(1)}</td><td class="n">${sumE.toFixed(1)}</td><td class="n">${(sumR - sumE).toFixed(1)}</td></tr></table>`
-     + `<p class="note">Engineering also carries EUR ${capNe.toFixed(1)}M of order fulfilment and service, which orders pay for and which never appears in the R&amp;D envelope. EUR M.</p>`;
-  $("rdEng").innerHTML = t;
-  const room27 = RD.path[6].tot - RD.proto2027;
-  $("rdNote").innerHTML = `<b>Read it this way.</b> The envelope has fallen in every revision since the 2026 budget: 76.7, then 74.8, then 73.3, landing at 73.4 on Outlook 3. `
-    + `The 2027 budget of EUR 69.6M is EUR 3.8M under that landing, and about EUR ${RD.proto2027.toFixed(1)}M of prototype work on EvoSHIELD, EvoPAPER and CAV D64 sits inside it, so the room that can be steered is nearer EUR ${room27.toFixed(1)}M. `
-    + `<b>PDAL is the whole question.</b> It took EUR ${ol3.pdal.toFixed(1)}M of the EUR ${(ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf).toFixed(1)}M Outlook 3 envelope, ${(100 * ol3.pdal / (ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf)).toFixed(0)} per cent, against ${(100 * (ol3.pd + ol3.td) / (ol3.td + ol3.pd + ol3.pdal + ol3.pro + ol3.inf)).toFixed(0)} per cent for PD and TD together. `
-    + `A euro moved out of PDAL is the only source of new development money that does not need a budget increase. `
-    + `<b>Source.</b> ${RD.source} Nothing on this panel is modelled.`;
+  $("rdChart").innerHTML = s2 + "</svg>";
+
+  // the typical split, as evidence
+  let t = `<table style="font-size:12px"><tr><th>Reference year</th><th class="n">Total</th><th class="n">PDAL</th><th class="n">PD</th><th class="n">TD</th><th class="n">Infra.</th></tr>`;
+  refs.forEach(c => {
+    const tt = c.pdal + c.pd + c.td + c.inf;
+    t += `<tr><td>${c.k}</td><td class="n">${fmt(tt, 1)}</td>`
+       + keys.map(k => `<td class="n">${fmt(100 * c[k] / tt, 1)}%</td>`).join("") + "</tr>";
+  });
+  t += `<tr style="font-weight:bold"><td>Typical split used</td><td class="n">-</td>`
+     + keys.map(k => `<td class="n">${fmt(100 * share[k], 1)}%</td>`).join("") + "</tr></table>"
+     + `<p class="note">Shares are taken on PDAL, PD, TD and infrastructure only. Prototype is carved out separately because 2027 carries EUR ${fmt(proto, 1)}M of it against EUR 0.1M to 0.6M in every reference year.</p>`;
+  $("rdCat").innerHTML = t;
+
+  // 2027 allocation against the engineering plan
+  let u = `<table style="font-size:12px"><tr><th>Category</th><th class="n">2027 R&amp;D</th><th class="n">Engineering plan</th><th class="n">Outside engineering</th></tr>`;
+  [["PDAL", alloc.pdal, planPdal], ["PD", alloc.pd, planPd], ["TD", alloc.td, planTd],
+   ["Infrastructure", alloc.inf, 0], ["Prototype", proto, 0]].forEach(r => {
+    u += `<tr><td>${r[0]}</td><td class="n">${fmt(r[1], 1)}</td><td class="n">${fmt(r[2], 1)}</td><td class="n">${fmt(r[1] - r[2], 1)}</td></tr>`;
+  });
+  u += `<tr style="font-weight:bold"><td>Total</td><td class="n">${fmt(env, 1)}</td><td class="n">${fmt(planPdal + planPd + planTd, 1)}</td><td class="n">${fmt(env - planPdal - planPd - planTd, 1)}</td></tr></table>`
+     + `<p class="note">EUR M. Engineering also carries EUR ${fmt(e("ne") + e("sv"), 1)}M of order fulfilment and service that orders pay for, outside this envelope entirely.</p>`;
+  $("rdEng").innerHTML = u;
+
+  const over = roomReq > 0 ? askE / roomReq : 0;
+  $("rdNote").innerHTML =
+      `<b>The 2027 picture.</b> EUR ${fmt(env, 1)}M of R&amp;D, EUR ${fmt(proto, 1)}M of it already spoken for by prototypes on EvoSHIELD, EvoPAPER and CAV D64, leaving EUR ${fmt(steer, 1)}M to steer. `
+    + `On the typical split that is EUR ${fmt(alloc.pdal, 1)}M of PDAL, EUR ${fmt(alloc.pd, 1)}M of PD, EUR ${fmt(alloc.td, 1)}M of TD and EUR ${fmt(alloc.inf, 1)}M of infrastructure. `
+    + `<b>Only about ${fmt(engShare * 100, 0)} per cent of PD and TD is spent inside the engineering cost centres</b>, which is what this app governs: EUR ${fmt(engPdtd, 1)}M of the EUR ${fmt(pdtd, 1)}M. The rest is decided elsewhere in EP&amp;I. `
+    + `That share is measured, not assumed: the engineering plan holds EUR ${fmt(planPd + planTd, 1)}M of the EUR ${fmt(RD.cat[2].pd + RD.cat[2].td, 1)}M of PD and TD in the 2026 Outlook 3, and the field above lets you move it. `
+    + `<b>Money and capacity agree.</b> The envelope allows about EUR ${fmt(engPdtd, 1)}M of engineering development; the water line leaves EUR ${fmt(roomReq, 1)}M, or ${fmt(R.room, 1)} FTE priced at what the requests above the line actually cost (EUR ${fmt(roomAvg, 1)}M at the perimeter average, the gap being that requests land on the dearer functions). `
+    + `So the budget is not the binding constraint on its own: it says roughly what the capacity plan says, and neither can be argued against the other. `
+    + `<b>The portfolio asks for EUR ${fmt(askE, 1)}M across ${fmt(askF, 1)} FTE, ${fmt(over, 1)} times what fits.</b> `
+    + `<b>Source.</b> ${RD.source} The split is measured, the 2027 allocation is that split applied to the stated envelope, and nothing else here is modelled.`;
 }
 
 /* ---------------- macro view ---------------- */
@@ -1124,7 +1162,7 @@ $("bBaseReq").onclick = () => {
     + (noFte ? `<span class="warn">${noFte} rows carry no effort at all</span> and cannot be ranked: their register cost line is already spent while a gate remains ahead.` : "");
   render();
 };
-["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt", "sRcFloor", "sValBasis", "sValUnscored"].forEach(id => $(id).addEventListener("input", render));
+["sFn", "sReserve", "sVol", "sHEU", "sHIEH", "sPdalSrc", "sPdalChg", "bM", "bL", "bXL", "eM", "eL", "eXL", "sShow", "sGroup", "sGProt", "sRcFloor", "sValBasis", "sValUnscored", "sRd27", "sRdProto", "sRdEngShare"].forEach(id => $(id).addEventListener("input", render));
 $("bExportCsv").onclick = () => {
   const R = window._last; if (!R) return;
   const head = ["Status", "Rank", "Request", "Site", "Line", "CTO/ETO", "Function", "FTE", "k EUR", "Benefit k EUR", "Segment", "Cost centre", "Team", "Remaining h", "Benefit size", "Effort size", "Priority", "Fit", "Risk", "Cum FTE", "Owner", "Source file", "Row"];
